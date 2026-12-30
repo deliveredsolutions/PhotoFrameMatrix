@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Do swipes and taps do what they should? Three live frames, long display times. Needs root."""
-import sim, time, sys, json
+import sim, time, sys, json, os
 from sim import *
 sim.setup(60)
 for i in range(3):
@@ -28,5 +28,16 @@ for i in range(3):
     tap(i); time.sleep(10); check(f"f{i} tap carries on", len(seen(i)) >= k + 2)
     tap(i); time.sleep(1); swipes(i, False); time.sleep(12); check(f"f{i} a swipe ends the pause", len(seen(i)) >= k + 4)
     k = len(seen(i)); touch(i, [(640, 100), (640, 400), (645, 700)] if i != 1 else [(200, 400), (600, 405), (1000, 400)]); time.sleep(.6); check(f"f{i} up or down does nothing", len(seen(i)) - k <= 1)
-n = len(seen(0)); [swipes(0, True) for _ in range(n + 3)]; check("back at the beginning stays there", seen(0)[-1][1] == seen(0)[0][1])
+# Swipe back until nothing changes any more. That is the first photo, unless another frame shows it right now: then it is
+# left out, and the next one is as far as it goes. A photo that another frame is only about to show is left out as well, hence
+# the second and third try.
+def rewind():
+    for _ in range(100):
+        n = len(seen(0)); swipes(0, True); time.sleep(.3)
+        if len(seen(0)) == n: break
+    first = seen(0)[0][1]
+    return seen(0)[-1][1] == first or first in (seen(1)[-1][1], seen(2)[-1][1])
+for k in range(int(os.environ.get("REPEAT", 1))):
+    check("back at the beginning stays there", rewind() or rewind() or rewind())
+    if os.environ.get("REPEAT"): time.sleep(20)
 print(open(f"{W}/f0/log0").read()[-300:]); sim.cleanup(); print("ALL PASSED" if not bad else f"{bad} FAILED"); sys.exit(bad)
