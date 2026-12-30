@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="512" height="512">
+  <!-- A landscape frame with an upright one behind it. Drawn on the 108 x 108 field of an Android icon, of which the middle
+       72 are visible. make.py takes the parts by their names. -->
+  <defs>
+    <linearGradient id="blue" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="108" y2="108"><stop offset="0" stop-color="#587AFF"/><stop offset="1" stop-color="#2E50DB"/></linearGradient>
+    <linearGradient id="pale" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D9E1FF"/></linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1.6" stdDeviation="1.8" flood-color="#0B1020" flood-opacity=".45"/></filter>
+    <clipPath id="photo"><rect x="33.500" y="42.500" width="38" height="29" rx="3.800"/></clipPath>
+  </defs>
+  <rect id="back" x="18" y="18" width="72" height="72" rx="17" fill="url(#blue)"/>
+  <g id="frames">
+    <rect x="50" y="28" width="27" height="38" rx="6" fill="#FFFFFF" fill-opacity=".38" transform="rotate(9 60 48)"/>
+    <rect x="29" y="38" width="47" height="38" rx="7.500" fill="url(#pale)" filter="url(#shadow)"/>
+    <g clip-path="url(#photo)">
+      <rect x="33" y="42" width="39" height="30" fill="#202842"/><circle cx="62" cy="50.500" r="3.800" fill="#FFFFFF"/>
+      <path d="M29,74 L45,54 Q46.500,52.300 48,54 L64,74z" fill="#849EFF"/><path d="M48,74 L58.700,61.500 Q60,60 61.300,61.500 L78,74z" fill="#3D63F5"/>
+    </g>
+  </g>
+</svg>

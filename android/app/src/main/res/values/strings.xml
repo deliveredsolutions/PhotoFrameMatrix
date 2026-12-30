@@ -2,5 +2,4 @@
 <resources>
     <string name="app">Photo Frames</string>
     <string name="add">Add to photo frames</string>
-    <color name="brand">#1F5F78</color>
 </resources>

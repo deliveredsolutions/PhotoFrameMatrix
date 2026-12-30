@@ -460,6 +460,7 @@ namespace PhotoFrameManager
         public MainForm()
         {
             Text = "Photo Frame Manager"; Font = Ui.Font; AutoScaleMode = AutoScaleMode.Font;
+            using (var s = typeof(MainForm).Assembly.GetManifestResourceStream("icon")) if (s != null) Icon = new Icon(s, SystemInformation.IconSize);
             Theme.TitleBar(this);
             var area = Screen.PrimaryScreen.WorkingArea;
             ClientSize = new Size(Math.Min(Ui.Px(1440), area.Width - Ui.Px(40)), Math.Min(Ui.Px(820), area.Height - Ui.Px(60))); MinimumSize = new Size(Ui.Px(760), Ui.Px(480)); StartPosition = FormStartPosition.CenterScreen;
