@@ -430,7 +430,10 @@ namespace PhotoFrameManager
         public const int StatusColumn = 7;
         readonly RowOrder order = new RowOrder();
         byte[] key;
-        bool searching, polling, rolling;
+        bool searching, polling, rolling, asking;
+        Release latest;
+        DateTime asked = DateTime.MinValue;
+        readonly Button updateAll, updateSelf;
 
         public MainForm()
         {
@@ -474,6 +477,10 @@ namespace PhotoFrameManager
             top.Controls.Add(Ui.Button("Prepare SD card...", (s, e) => { using (var f = new CardForm(store)) f.ShowDialog(this); }));
             top.Controls.Add(Ui.Button("Fleet password...", (s, e) => AskPassword()));
 
+            top.Controls.Add(Ui.Button("Check for updates", (s, e) => CheckReleases(true)));
+            updateSelf = Ui.Button("", (s, e) => UpdateSelf()); updateSelf.Visible = false; updateSelf.Font = new Font(Ui.Font, FontStyle.Bold); top.Controls.Add(updateSelf);
+            updateAll = Ui.Button("", (s, e) => UpdateAll()); updateAll.Visible = false; updateAll.Font = new Font(Ui.Font, FontStyle.Bold); top.Controls.Add(updateAll);
+
             var bottom = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 10, 0, 0) };
             Action<string, Action> add = (t, a) => { var b = Ui.Button(t, (s, e) => a()); needSelection.Add(b); bottom.Controls.Add(b); };
             add("Settings...", EditSettings);
@@ -490,12 +497,12 @@ namespace PhotoFrameManager
             t2.Controls.Add(top); t2.Controls.Add(list); t2.Controls.Add(bottom); t2.Controls.Add(state);
             Controls.Add(t2);
             Buttons();
-            timer.Tick += (s, e) => Poll();
+            timer.Tick += (s, e) => { Poll(); if (DateTime.UtcNow - asked > TimeSpan.FromHours(4)) CheckReleases(false); };
             Shown += (s, e) =>
             {
                 if (store.FleetPassword == "" && !AskPassword()) { Close(); return; }
                 key = Util.FleetKey(store.FleetPassword);
-                DoSearch(); timer.Start();
+                DoSearch(); timer.Start(); CheckReleases(false);
             };
             FormClosing += (s, e) =>
             {
@@ -617,6 +624,7 @@ namespace PhotoFrameManager
             }
             Sort();
             list.EndUpdate();
+            Offers();
         }
 
         /// Run something for each selected frame at the same time and report failures together.
@@ -657,6 +665,83 @@ namespace PhotoFrameManager
             w.Show(this);
         }
 
+        // ------------------------------------------------------------ new versions
+
+        /// By itself this stays quiet about everything that goes wrong: being offline is not worth a message.
+        async void CheckReleases(bool byHand)
+        {
+            if (asking) return;
+            asking = true; asked = DateTime.UtcNow;
+            if (byHand) state.Text = "Looking for new versions...";
+            string error = null;
+            try
+            {
+                latest = await Task.Run((Func<Release>)Release.Latest) ?? latest;
+                var own = latest == null ? null : latest.App;
+                if (own != null && Release.Newer(latest.Version, Self.Version) && Self.Waiting() != latest.Version && (byHand || store.Refused != latest.Version))
+                    await Task.Run(() => Self.Prepare(Release.Get(own, p => { })));
+            }
+            catch (FrameException e) { error = e.Message; }
+            asking = false;
+            if (IsDisposed) return;
+            Offers();
+            if (!byHand) return;
+            state.Text = "";
+            if (error != null) Ui.Error(this, error);
+            else if (latest == null) state.Text = "Nothing has been published yet.";
+            else if (!updateSelf.Visible && !updateAll.Visible) state.Text = "Everything is up to date. The latest version is " + latest.Version + ".";
+        }
+
+        /// Shows the two update buttons only when there is something to do.
+        void Offers()
+        {
+            var w = Self.Waiting();
+            bool self = w != null && Release.Newer(w, Self.Version);
+            if (self) updateSelf.Text = "Restart to update this app to " + w;
+            updateSelf.Visible = self && !rolling;
+            int n = latest == null || latest.Frames == null ? 0 : Release.Behind(frames.Values, latest.Version, new List<string>()).Count;
+            if (n > 0) updateAll.Text = "Update " + (n == 1 ? "1 frame" : n + " frames") + " to " + latest.Version + "...";
+            updateAll.Visible = n > 0 && !rolling;
+        }
+
+        void UpdateSelf()
+        {
+            var w = Self.Waiting();
+            if (w == null) { Offers(); return; }
+            Cursor = Cursors.WaitCursor;
+            var bad = Self.Swap();
+            Cursor = Cursors.Default;
+            if (bad == null) { Close(); return; }
+            store.Refused = w; store.Save(); Offers();
+            Ui.Error(this, bad + "\n\nYou can also download it yourself:\ngithub.com/deliveredsolutions/PhotoFrameMatrix/releases");
+        }
+
+        async void UpdateAll()
+        {
+            if (rolling || latest == null || latest.Frames == null) return;
+            var r = latest; var left = new List<string>();
+            // In the order of the list, so it is clear which one goes first.
+            var fs = Release.Behind(list.Items.Cast<ListViewItem>().Select(i => (Frame)i.Tag), r.Version, left);
+            if (fs.Count == 0) { Offers(); return; }
+            // A frame that is short of power is the worst one to begin with.
+            fs = fs.OrderBy(f => f.LowPower).ToList();
+            var low = fs.Where(f => f.LowPower).Select(f => f.Name).ToList();
+            if (!Ui.Ask(this, "Update " + Names(fs) + " to version " + r.Version + "?\n\n\"" + fs[0].Name + "\" goes first. " + (fs.Count > 1 ? "The others follow one at a time, but only if that worked. " : "") +
+                "It takes a few minutes per frame. Keep this app open and the frames switched on." +
+                (low.Count > 0 ? "\n\nShort of power, which can make the update fail: " + string.Join(", ", low) + "." : "") +
+                (left.Count > 0 ? "\n\nLeft out:\n" + string.Join("\n", left) : ""))) return;
+            byte[] file;
+            rolling = true; Offers();
+            try
+            {
+                file = await Task.Run(() => Release.Get(r.Frames, p => { try { BeginInvoke((Action)(() => state.Text = "Downloading version " + r.Version + ": " + p + "%")); } catch (InvalidOperationException) { } }));
+                if (UpdateFile.Version(file) != r.Version) throw new FrameException("The update file does not hold version " + r.Version + ".");
+            }
+            catch (FrameException e) { rolling = false; state.Text = ""; Offers(); Ui.Error(this, e.Message); return; }
+            state.Text = "";
+            await Install(fs, file, r.Version, left);
+        }
+
         async void InstallUpdate()
         {
             if (rolling) { Ui.Error(this, "An update is already running."); return; }
@@ -668,7 +753,14 @@ namespace PhotoFrameManager
                 catch (Exception e) when (e is FrameException || e is IOException || e is UnauthorizedAccessException || e is ArgumentException) { Ui.Error(this, e.Message); return; }
             }
             if (!Ui.Ask(this, "Install version " + version + " on " + Names(fs) + "?\n\nThe frames are updated one after the other, a few minutes each. If one fails, it returns to its old version and the rest are left alone.")) return;
-            rolling = true; var k = key; int done = 0;
+            rolling = true; Offers();
+            await Install(fs, file, version, new List<string>());
+        }
+
+        /// One after the other; the first failure ends it.
+        async Task Install(List<Frame> fs, byte[] file, string version, List<string> left)
+        {
+            var k = key; int done = 0; string bad = null;
             foreach (var f in fs) f.Busy = "Waiting for its turn";
             Redraw();
             foreach (var f in fs)
@@ -678,27 +770,39 @@ namespace PhotoFrameManager
                     await Task.Run(() => f.Install(k, file, s => { f.Busy = s; try { BeginInvoke((Action)Redraw); } catch (InvalidOperationException) { } }));
                     f.Busy = null; done++; Redraw();
                 }
-                catch (FrameException e)
-                {
-                    foreach (var x in fs) x.Busy = null;
-                    Redraw(); rolling = false;
-                    Ui.Error(this, f.Name + ": " + e.Message + (done + 1 < fs.Count ? "\n\nThe remaining frames were not changed." : ""));
-                    return;
-                }
+                catch (FrameException e) { bad = f.Name + ": " + e.Message + (done + 1 < fs.Count ? "\n\nThe remaining frames were not changed." : ""); break; }
             }
-            rolling = false;
-            state.Text = "Version " + version + " installed on " + Names(fs) + ".";
+            foreach (var x in fs) x.Busy = null;
+            rolling = false; Redraw();
+            if (bad != null) { Ui.Error(this, bad); return; }
+            state.Text = "Version " + version + " installed on " + Names(fs) + "." + (left.Count > 0 ? " Left out: " + string.Join("; ", left) + "." : "");
         }
     }
 
     static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] a)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm());
+            // A version downloaded last time takes over now, unless Windows has refused it before.
+            var w = a.Contains("--updated") ? null : Self.Waiting();
+            if (w != null && Release.Newer(w, Self.Version))
+            {
+                var store = Store.Load();
+                if (store.Refused != w)
+                {
+                    if (Self.Swap() == null) return;
+                    store.Refused = w; store.Save();
+                }
+            }
+            var m = new MainForm();
+            // Not at once: the version that started this one still watches for a few seconds, and needs the old file if it fails.
+            var settled = new Timer { Interval = 15000 };
+            settled.Tick += (s, e) => { settled.Stop(); Self.Settled(); };
+            m.Shown += (s, e) => settled.Start();
+            Application.Run(m);
         }
     }
 }

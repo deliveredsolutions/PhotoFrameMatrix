@@ -214,6 +214,9 @@ class Frame(val id: String) {
         throw FrameException("The frame did not come back after the update. Switch it off and on again: it then starts the previous version.")
     }
 
+    /** A dip within the last day. A frame restarted since then starts counting anew. */
+    val lowPower: Boolean get() { val s = status ?: return false; return s.optInt("power_dips") > 0 && s.optInt("power_last_secs", 86400) < 86400 }
+
     /** Everything that needs attention, in words. Empty for a healthy frame. */
     fun problems(): List<String> {
         val s = status ?: return emptyList()
@@ -228,6 +231,7 @@ class Frame(val id: String) {
         if (temp >= 80) p += "Too hot: ${temp.toInt()} °C"
         val nasFailed = s.has("nas_online") && !s.isNull("nas_online") && !s.optBoolean("nas_online")
         if (sync.startsWith("Display problem") || (nasFailed && !s.optBoolean("syncing") && !nasJustOff(sync))) p += sync
+        if (lowPower) p += "Low power: the supply voltage dropped ${s.optInt("power_dips").let { if (it == 1) "once" else "$it times" }}. Use a stronger power supply or a shorter cable"
         if (s.optInt("photos") == 0) p += "No photos yet"
         return p
     }

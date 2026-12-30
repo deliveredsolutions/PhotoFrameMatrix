@@ -205,6 +205,16 @@ namespace PhotoFrameManager
             return sync.EndsWith("is offline") || sync.StartsWith("connection to the NAS lost") || sync == "the NAS stopped responding" || sync == "Waiting for the network";
         }
 
+        /// A dip within the last day. A frame restarted since then starts counting anew.
+        public bool LowPower
+        {
+            get
+            {
+                double dips, ago;
+                return double.TryParse(Util.Str(Status, "power_dips"), out dips) && dips > 0 && double.TryParse(Util.Str(Status, "power_last_secs"), out ago) && ago < 86400;
+            }
+        }
+
         /// Everything that needs attention, in words. Empty for a healthy frame.
         public List<string> Problems()
         {
@@ -221,6 +231,7 @@ namespace PhotoFrameManager
             if (Util.Str(Status, "slot") == "rescue") p.Add("Running the rescue system");
             if (temp >= 80) p.Add("Too hot: " + temp.ToString("0") + " °C");
             if (sync.StartsWith("Display problem") || (Util.Str(Status, "nas_online") == "False" && !Util.Bool(Status, "syncing") && !NasJustOff(sync))) p.Add(sync);
+            if (LowPower) p.Add("Low power: the supply voltage dropped " + (Util.Str(Status, "power_dips") == "1" ? "once" : Util.Str(Status, "power_dips") + " times") + ". Use a stronger power supply or a shorter cable");
             if (photos == 0) p.Add("No photos yet");
             return p;
         }
@@ -391,6 +402,8 @@ namespace PhotoFrameManager
         public string Networks = "";
         public int SortColumn;
         public bool SortDescending;
+        /// A version of this app that Windows refused to start; it is not tried again by itself.
+        public string Refused = "";
         /// Last values used for an SD card, so ten cards do not mean typing everything ten times.
         public Json Card = new Json();
 
@@ -412,7 +425,7 @@ namespace PhotoFrameManager
                 var b = ProtectedData.Unprotect(File.ReadAllBytes(FileName), null, DataProtectionScope.CurrentUser);
                 var j = (Json)Util.FromJson(Encoding.UTF8.GetString(b));
                 s.FleetPassword = Util.Str(j, "fleet"); s.Networks = Util.Str(j, "networks"); s.Card = Util.Obj(j, "card");
-                int.TryParse(Util.Str(j, "sort"), out s.SortColumn); s.SortDescending = Util.Bool(j, "descending");
+                int.TryParse(Util.Str(j, "sort"), out s.SortColumn); s.SortDescending = Util.Bool(j, "descending"); s.Refused = Util.Str(j, "refused");
             }
             catch (Exception e) when (e is IOException || e is CryptographicException || e is ArgumentException || e is UnauthorizedAccessException) { }
             return s;
@@ -420,7 +433,7 @@ namespace PhotoFrameManager
 
         public void Save()
         {
-            var j = new Json { { "fleet", FleetPassword }, { "networks", Networks }, { "card", Card }, { "sort", SortColumn }, { "descending", SortDescending } };
+            var j = new Json { { "fleet", FleetPassword }, { "networks", Networks }, { "card", Card }, { "sort", SortColumn }, { "descending", SortDescending }, { "refused", Refused } };
             File.WriteAllBytes(FileName, ProtectedData.Protect(Encoding.UTF8.GetBytes(Util.ToJson(j)), null, DataProtectionScope.CurrentUser));
         }
     }

@@ -26,5 +26,6 @@ fi
 rm -rf /tmp/nasdir /tmp/ui-files; test/nas.sh /tmp/nasdir SMB3
 [ -n "$UI_ONLY" ] || { java -cp $W/app.jar:$W/core.jar:$J:$LIB CoreTestKt "test fleet" $P 2>/dev/null; result $? "protocol and rules"; }
 java -cp $W/app.jar:$W/ui.jar:$W/fake:$J:$LIB UiTestKt $P 2>&1; result $? "screens"
-kill -INT $demo; wait $demo; pkill -9 smbd; rm -rf $W
+kill $demo; wait $demo 2>/dev/null; (cd ../tests && python3 -c "import sim; sim.cleanup()"); # a background job ignores Ctrl+C
+pkill -9 smbd; rm -rf $W
 exit $failed

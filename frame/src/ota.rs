@@ -77,9 +77,9 @@ pub fn running_part() -> u32 {
     util::cmdline_value("pf.part").and_then(|v| v.parse().ok()).or_else(|| dt_u32("partition")).unwrap_or(1)
 }
 
-fn tryboot_flag() -> bool {
-    util::cmdline_value("pf.tryboot").map(|v| v == "1")
-        .unwrap_or_else(|| dt_u32("tryboot").unwrap_or(0) != 0)
+/// What the firmware says. Only for the log: see on_trial.
+fn tryboot_flag() -> Option<bool> {
+    util::cmdline_value("pf.tryboot").map(|v| v == "1").or_else(|| dt_u32("tryboot").map(|v| v != 0))
 }
 
 pub fn bootloader_stamp() -> Option<u32> {
@@ -97,12 +97,13 @@ fn committed_part() -> io::Result<u32> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "autoboot.txt is damaged"))
 }
 
-/// Is this the first, not yet confirmed boot of an update?
+/// Is this the first, not yet confirmed boot of an update? The bootloader starts the slot that is not the default one
+/// only for a trial, so the running slot tells; the firmware's own flag is not needed for that.
 pub fn on_trial() -> bool {
     static TRIAL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let trial = *TRIAL.get_or_init(|| {
         let p = running_part();
-        tryboot_flag() && (p == 2 || p == 3) && committed_part().map(|c| c != p).unwrap_or(false)
+        (p == 2 || p == 3) && committed_part().map(|c| c != p).unwrap_or(false)
     });
     trial && !Path::new("/run/committed").exists()
 }
@@ -210,6 +211,7 @@ pub fn install(bundle: &Path, panel: &str, data: &Path) -> io::Result<(u32, Stri
     }
     drop(out);
     write_panel(target, panel)?;
+    let _ = fs::remove_file(data.join(TRIAL_LOG));
     fs::write(data.join("update.json"),
         serde_json::json!({"version": h.version, "from": version(), "part": target}).to_string())?;
     Ok((target, h.version))
@@ -256,13 +258,48 @@ pub fn update_result(data: &Path) -> Option<String> {
         let msg = if v["part"].as_u64() == Some(running_part() as u64) {
             format!("updated to {}", v["version"].as_str().unwrap_or("?"))
         } else {
-            format!("update to {} failed; went back to {}", v["version"].as_str().unwrap_or("?"), version())
+            format!("update to {} failed; went back to {}. {}", v["version"].as_str().unwrap_or("?"), version(),
+                if data.join(TRIAL_LOG).exists() { "The new version did start; Log shows what happened" } else { "The new version never started" })
         };
         log!("{msg}");
         let _ = util::write_atomic(&data.join("update-result.txt"), msg.as_bytes());
         let _ = fs::remove_file(&p);
     }
     util::read_trim(&data.join("update-result.txt").to_string_lossy())
+}
+
+/// What the new version logged during its trial. The old one shows it if the trial fails.
+const TRIAL_LOG: &str = "update-trial.txt";
+/// The file, and what earlier attempts to start left in it.
+static TRIAL_FILE: std::sync::OnceLock<(PathBuf, String)> = std::sync::OnceLock::new();
+
+fn save_trial_log() {
+    if let Some((p, before)) = TRIAL_FILE.get() {
+        let _ = util::write_atomic(p, format!("{before}--- photo frame {}\n{}\n", version(), util::log_text()).as_bytes());
+    }
+}
+
+/// Keeps the log on the card until the update is confirmed, so that it survives a crash or a power cut.
+pub fn keep_trial_log(data: &Path) {
+    log!("system partition {}, default {}, started as a trial: {}", running_part(),
+        committed_part().map_or_else(|e| e.to_string(), |p| p.to_string()), tryboot_flag().map_or("unknown", |t| if t { "yes" } else { "no" }));
+    if !on_trial() {
+        return;
+    }
+    let p = data.join(TRIAL_LOG);
+    let _ = TRIAL_FILE.set((p.clone(), fs::read_to_string(&p).unwrap_or_default()));
+    save_trial_log();
+    std::thread::spawn(move || {
+        while on_trial() {
+            save_trial_log();
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+        let _ = fs::remove_file(p); // confirmed
+    });
+}
+
+pub fn trial_log(data: &Path) -> Option<String> {
+    fs::read_to_string(data.join(TRIAL_LOG)).ok().filter(|_| !on_trial())
 }
 
 /// Pi 4 boards that left the factory before late 2022 cannot do A/B booting until their
@@ -297,6 +334,9 @@ pub fn upgrade_bootloader_if_needed() {
 pub fn reboot(arg: Option<&str>) -> ! {
     // Seen by the test harness on the serial console.
     log!("REBOOT {}", arg.unwrap_or("normal"));
+    if on_trial() {
+        save_trial_log();
+    }
     unsafe {
         libc::sync();
         let d = c"/data";

@@ -9,7 +9,7 @@ Ten Raspberry Pi 4 photo frames, kept in step without a server.
 | `PhotoFrames.apk` | Android app with the same functions, plus sending photos to the NAS. Android 8 or newer |
 | `photoframe-1.1.0.pfu` | The same version as an update file. Not needed for the first installation |
 
-> **Known issue:** installing 1.1.0 over the network went back to the old version on the first real Pi it was tried on. The cause is not known yet. Writing the image to the card avoids that step.
+> **Known issue:** on the first real Pi, an update to 1.1.0 over the network went back to the old version. A weak power supply is suspected. From 1.3.0 on, *Log* shows why an update did not last.
 
 > `10.10.1.254` is the built-in default for the NAS. Enter your own folder when preparing a card.
 
@@ -99,7 +99,14 @@ From Gallery or Google Photos: *Share*, then *Add to photo frames*.
 
 ## Updates
 
-*Install update* and choose a `.pfu` file. Frames are updated one at a time. Each writes the new version next to the old one, starts it on trial, and keeps it only if picture and network work. Otherwise, or if power is cut, the old version returns. If one frame fails, the rest are not touched.
+**The apps** look for a newly published version on GitHub when they start and every four hours after that.
+
+- **Windows:** the new version is downloaded in the background. *Restart to update* changes over at once; otherwise that happens the next time you start the app. If Windows refuses the new file, the old one stays in use.
+- **Android:** tap *Update this app*. The first time, Android asks you to allow the app to install updates. On Samsung phones *Auto Blocker* must be off.
+
+**The frames** never update by themselves, and need no internet access. When a frame is behind the published version, both apps offer *Update ... frames*. The app downloads the update and passes it on. One frame goes first; the others follow only if that worked. Frames that are switched off are left out and named.
+
+*Install update* takes a `.pfu` file instead, for instance from a draft release. Frames are updated one at a time. Each writes the new version next to the old one, starts it on trial, and keeps it only if picture and network work. Otherwise, or if power is cut, the old version returns. If one frame fails, the rest are not touched.
 
 Do not switch the frames off for about two minutes after an update; the update would be undone (harmless, just repeat it).
 
@@ -116,6 +123,8 @@ Do not switch the frames off for about two minutes after an update; the update w
 | "Uses a different fleet password" | Enter the password used when that card was prepared |
 | "No updates: the Pi's bootloader is older..." | The automatic bootloader upgrade failed. Use Raspberry Pi Imager > *Misc utility images > Bootloader* on a spare card |
 | No captions after an update to 1.1.0 | The frame has to look at the photos on the NAS once more. Switch the NAS on and wait a few minutes |
+| "Low power", yellow light | The supply voltage dropped within the last day. Use the official 5.1 V / 3 A supply and a short, thick cable. Low power also makes updates fail |
+| "Update to ... failed" | *Log* has a part *The update that did not last*, with the new version's own log. "Never started" means that the Pi did not get as far as the new system |
 | Swipes do nothing or go the wrong way | *Log* has a line for every swipe and says how it was understood |
 | A few photos missing | *Log* lists files that could not be read |
 
@@ -155,7 +164,7 @@ Raise the build number each time and sign with the same key. Android refuses an 
 
 1. *Actions > Release > Run workflow*, enter a version such as `1.2.0`. All parts get this version.
 2. After about 20 minutes a **draft** appears under *Releases*. Try the `.pfu` on one frame.
-3. Publish the draft, or delete it.
+3. Publish the draft, or delete it. **Publishing is what makes the apps offer it**; they do not see drafts or versions such as `1.3.0-beta`.
 
 It needs two repository secrets, under *Settings > Secrets and variables > Actions*: `ANDROID_KEYSTORE_BASE64` (the `.p12` signing key as base64) and `ANDROID_KEYSTORE_PASSWORD`. In PowerShell this puts the first one on the clipboard:
 

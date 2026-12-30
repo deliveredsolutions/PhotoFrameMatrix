@@ -54,4 +54,6 @@ if [ $r -ge 8 ]; then format; elif [ $r -ge 4 ]; then e2fsck -y "$data" >/dev/nu
 try || { echo "photo partition unusable, recreating it"; format; try; } || mount -t tmpfs tmpfs /data
 killall watchdog 2>/dev/null   # the app takes over
 ip link set lo up
+# The first sign of life of an update; the app adds its log.
+[ "${tryboot:-0}" != 0 ] && { echo "system $(cat /etc/version) started, $(cut -d' ' -f1 /proc/uptime) s after the kernel" >> /data/update-trial.txt; sync; }
 echo "system $(cat /etc/version) ready, up $(cut -d' ' -f1 /proc/uptime) s"

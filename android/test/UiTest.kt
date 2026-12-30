@@ -90,6 +90,7 @@ fun main(args: Array<String>) = Thread {
 }.start()
 
 fun run(pfu: String) {
+    Release.api = "http://127.0.0.1:1/" // not the real GitHub
     var a = ui { MainActivity() }
     call(a, "onCreate", null); call(a, "onStart")
     check("first start asks for the fleet password", top().title == "Fleet password")
@@ -138,6 +139,7 @@ fun run(pfu: String) {
     for (bad in listOf("primary:Download/frame-setup.json", "1A2B-3C4D:overlays/frame-setup.json")) { menu(a, "Prepare SD"); press("Next"); result(2, card, bad); until("place") { Dialog.open.isNotEmpty() }; check("wrong place is noticed", "wrong place" in top().message, bad); press("OK") }
 
     photosTest(a, ::result)
+    updateTest(a, pfu)
 
     val b = Bundle(); hold(a, "Hall"); hold(a, "Den".let { "Stairs" }); call(a, "onSaveInstanceState", b); call(a, "onStop"); val a2 = ui { MainActivity() }; call(a2, "onCreate", b); call(a2, "onStart"); a = a2
     check("reopened: list, selection and password are still there", rows(a).size == 10 && Dialog.open.isEmpty() && all(a.content).filterIsInstance<Button>()[0].text == "Actions for 2 frames")
@@ -195,4 +197,48 @@ fun photosTest(a: MainActivity, result: (Int, File, String) -> Unit) {
 
     ProcessBuilder("pkill", "-9", "smbd").start().waitFor(); call(a, "onNewIntent", Intent("android.intent.action.SEND").apply { x["android.intent.extra.STREAM"] = uri(jpeg(9, 9), "z.jpg") }); until("form") { Dialog.open.isNotEmpty() }; press("Add"); until("off") { Dialog.open.isNotEmpty() }; press("OK")
     ui { all(a.content).filterIsInstance<TextView>()[1].let { it.click.onClick(it) } }; pick("Do not send"); press("Remove"); check("waiting photos can be dropped", lots.list()!!.isEmpty() && Context.JOBS.l.isEmpty() && waitingLine(a) == "")
+}
+
+/** New versions, with a small local server in the place of GitHub. */
+fun updateTest(a: MainActivity, pfu: String) {
+    val web = java.util.concurrent.ConcurrentHashMap<String, ByteArray>(); val root: String
+    com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply { root = "http://127.0.0.1:${address.port}/"; createContext("/") { x -> val b = web[x.requestURI.path]; x.sendResponseHeaders(if (b == null) 404 else 200, if (b == null) -1L else b.size.toLong()); b?.let { x.responseBody.write(it) }; x.close() }; start() }
+    fun sum(b: ByteArray) = Crypto.hex(java.security.MessageDigest.getInstance("SHA-256").digest(b))
+    fun publish(v: String, files: Map<String, ByteArray>, extra: String = "") { web["/latest"] = ("{\"tag_name\":\"v$v\"$extra,\"assets\":[" + files.map { (n, b) -> web["/dl/$n"] = b; "{\"name\":\"$n\",\"size\":${b.size},\"digest\":\"sha256:${sum(b)}\",\"browser_download_url\":\"${root}dl/$n\"}" }.joinToString(",") + "]}").toByteArray() }
+    fun text(i: Int): String { val l = all(a.content).filterIsInstance<TextView>()[1 + i]; return if (l.vis == 0) l.text.toString() else "" } // inside "until"
+    fun label(i: Int) = ui { text(i) }
+    fun tapLabel(i: Int) = ui { all(a.content).filterIsInstance<TextView>()[1 + i].let { it.click.onClick(it) } }
+    fun byHand() { menu(a, "Check for updates") }
+    for ((x, y) in listOf("1.3.0" to "1.2.9", "1.10.0" to "1.9.2", "1.3.0" to "1.3.0-beta", "v1.3.0" to "1.2.0", "0.0.1" to "dev")) check("$x is newer than $y", Release.newer(x, y) && !Release.newer(y, x)); check("same version", !Release.newer("1.3.0", "v1.3.0"))
+
+    Release.api = root + "latest"; Release.files = root + "dl/"
+    byHand(); until("nothing published") { Dialog.open.isNotEmpty() }; check("nothing published", "Nothing has been published" in top().message); press("OK")
+    web["/latest"] = "<html>".toByteArray(); byHand(); until("nonsense") { Dialog.open.isNotEmpty() }; check("nonsense", "understood" in top().message); press("OK")
+    val apk = ByteArray(200_000) { it.toByte() }; val good = File(pfu).readBytes() // says 1.0.2
+    publish("9.0.0", mapOf("PhotoFrames.apk" to apk), ",\"prerelease\":true"); byHand(); until("test version") { Dialog.open.isNotEmpty() }; check("test version is ignored", "Nothing has been published" in top().message); press("OK")
+    publish("1.2.0", mapOf("PhotoFrames.apk" to apk)); byHand(); until("current") { Dialog.open.isNotEmpty() }; check("app is up to date, no file for frames", "up to date" in top().message && label(1) == "", top().message); press("OK")
+
+    // This app.
+    publish("1.3.0", mapOf("PhotoFrames.apk" to apk)); byHand(); until("offer") { text(1) != "" }; check("offers its own update, quietly", label(1) == "Update this app to 1.3.0" && Dialog.open.isEmpty() && label(2) == "")
+    web["/dl/PhotoFrames.apk"] = apk.copyOf().also { it[99]++ }; tapLabel(1); press("Update"); until("damaged") { Dialog.open.isNotEmpty() }; val inst = Context.PM.`in`; check("damaged download is not installed", "damaged" in top().message && inst.got == null); press("OK")
+    web["/dl/PhotoFrames.apk"] = apk; tapLabel(1); press("Update"); until("handed over") { inst.answer != null }
+    check("handed to Android, asking for no second question", inst.got.contentEquals(apk) && inst.params.name == "photoframe.manager" && inst.params.action == 2 && inst.answer.i.to == InstallAnswer::class.java && android.app.PendingIntent.flags and 0x02000000 != 0); check("says so", label(1) == "Updating this app...")
+    val n = a.started.size; val confirm = Intent("confirm"); ui { InstallAnswer().onReceive(a, Intent().put("android.content.pm.extra.STATUS", -1).put("android.intent.extra.INTENT", confirm)) }; check("Android's own question is shown", a.started.size == n + 1 && a.started.last() === confirm)
+    ui { InstallAnswer().onReceive(a, Intent().put("android.content.pm.extra.STATUS", 3)) }; check("cancelled: no fuss, still on offer", Dialog.open.isEmpty() && label(1) == "Update this app to 1.3.0")
+    ui { InstallAnswer().onReceive(a, Intent().put("android.content.pm.extra.STATUS", 2)) }; check("blocked", "Auto Blocker" in top().message); press("OK")
+    Context.PM.info.versionName = "1.3.0"; ui { a.redraw() }; check("new version no longer offers itself", label(1) == "")
+
+    // The frames. They are simulated and refuse updates ("not running on a frame"), so pretend otherwise for the list.
+    call(a, "onStop"); ui { Fleet.screen = a }
+    val fs = Fleet.frames.values.sortedBy { it.name }; val was = fs.map { it.status to it.version }
+    fs.forEachIndexed { i, f -> f.status = JSONObject(f.status.toString()).put("update_blocked", JSONObject.NULL).put("last_update", JSONObject.NULL); f.version = "1.2.0"; if (i == 0) f.status = f.status!!.put("power_dips", 2).put("power_last_secs", 50); if (i == 1) f.version = "1.3.0"; if (i == 2) f.version = "1.4.0"; if (i == 3) f.note = "off"; if (i == 4) f.status = f.status!!.put("update_blocked", "bootloader") }
+    check("low power is yellow", fs[0].health == Health.UNHEALTHY && "Low power: the supply voltage dropped 2 times" in fs[0].statusText(), fs[0].statusText())
+    publish("1.3.0", mapOf("PhotoFrames.apk" to apk, "photoframe-1.3.0.pfu" to good)); byHand(); until("frames offer") { text(2) != "" }; check("offers the frames that are behind", label(2) == "Update 6 frames to 1.3.0", label(2)); shot("offers", a)
+    val first = rows(a).map { x -> fs.first { it.name == x[1] } }.first { it.version == "1.2.0" && it !in listOf(fs[0], fs[3], fs[4]) }.name
+    Context.NET.metered = true; tapLabel(2); val m = top().message.toString(); shot("update-all", a, true)
+    check("a frame short of power does not go first, the others are explained", "\"$first\" goes first" in m && "fail: ${fs[0].name}." in m && "${fs[3].name}: not reachable" in m && "${fs[4].name}: bootloader" in m && "cost money" in m && fs[1].name !in m, m.replace("\n", " | ")); Context.NET.metered = false
+    press("Update"); until("wrong contents") { Dialog.open.isNotEmpty() }; check("file with another version inside is refused", "does not hold version 1.3.0" in top().message && !Fleet.rolling); press("OK")
+    val h = """{"version":"1.3.0"}""".toByteArray(); publish("1.3.0", mapOf("photoframe-1.3.0.pfu" to "PFUPDATE".toByteArray() + byteArrayOf(0, 0, 0, h.size.toByte()) + h + ByteArray(1000))); byHand(); until("again") { text(2) != "" && !Dialog.open.any() }; Thread.sleep(500); tapLabel(2); press("Update")
+    until("rollout ends") { Dialog.open.isNotEmpty() && !Fleet.rolling }; check("reaches the first frame and stops when it refuses", top().message.startsWith("$first: ") && "remaining frames were not changed" in top().message, top().message.toString().replace("\n", " | ")); press("OK")
+    fs.forEachIndexed { i, f -> f.status = was[i].first; f.version = was[i].second; f.note = "" }; Fleet.latest = null; call(a, "onStart")
 }

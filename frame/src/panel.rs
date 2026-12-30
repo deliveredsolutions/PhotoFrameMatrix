@@ -127,7 +127,7 @@ fn kernel_log() -> String {
     l[..l.len().min(250)].join("\r\n")
 }
 
-pub fn report(c: &Config) -> String {
+pub fn report(c: &Config, data: &Path) -> String {
     let mut s = format!("Photo frame report\r\n\r\nVersion: {} (system {})\r\nBoard: {}\r\nBootloader build: {:?}\r\n",
         ota::version(), ota::slot_name(), util::read_trim("/proc/device-tree/model").unwrap_or_default(), ota::bootloader_stamp());
     let n = net::STATE.lock().unwrap().clone();
@@ -149,19 +149,27 @@ pub fn report(c: &Config) -> String {
     }
     let _ = std::process::Command::new("mount").args(["-t", "debugfs", "debugfs", "/sys/kernel/debug"]).stderr(std::process::Stdio::null()).status();
     s += &format!("\r\n--- Waiting devices\r\n{}\r\n", fs::read_to_string("/sys/kernel/debug/devices_deferred").unwrap_or_default());
+    let (dips, last) = crate::power::dips();
+    s += &format!("\r\n--- Power\r\n{}\r\n", match last {
+        Some(t) => format!("too low {dips} times since the start, last {t} seconds ago"),
+        None => "no low voltage since the start".into(),
+    });
+    if let Some(t) = ota::trial_log(data) {
+        s += &format!("\r\n--- The update that did not last\r\n{}\r\n", t.replace('\n', "\r\n"));
+    }
     s += &format!("\r\n--- App log\r\n{}\r\n\r\n--- Kernel log\r\n{}\r\n", util::log_text().replace('\n', "\r\n"), kernel_log());
     s
 }
 
 /// Leaves a readable report on the card's FRAMESETUP drive on the first start, and whenever the
 /// frame has no working panel or no network. Not otherwise: a healthy frame does not write there.
-pub fn report_if_needed(cfg: impl Fn() -> Config) {
+pub fn report_if_needed(cfg: impl Fn() -> Config, data: &Path) {
     const FILE: &str = "frame-report.txt";
     std::thread::sleep(Duration::from_secs(45));
     let trouble = || !PROBLEM.lock().unwrap().is_empty() || net::STATE.lock().unwrap().ip.is_empty();
     let r = ota::with_boot(|b: &Path| {
         if trouble() || !b.join(FILE).exists() {
-            util::write_atomic(&b.join(FILE), report(&cfg()).as_bytes())?;
+            util::write_atomic(&b.join(FILE), report(&cfg(), data).as_bytes())?;
             log!("wrote {FILE} to the SD card");
         }
         Ok(())

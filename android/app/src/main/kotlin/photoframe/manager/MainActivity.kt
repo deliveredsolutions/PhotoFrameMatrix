@@ -33,6 +33,9 @@ object Fleet {
     val frames = LinkedHashMap<String, Frame>()
     @Volatile var key: ByteArray? = null
     var rolling = false
+    /** The latest published version, once GitHub has answered. */
+    var latest: Release? = null
+    var asked = 0L
     val background = Executors.newCachedThreadPool()!!
     val main = Handler(Looper.getMainLooper())
     /** The visible screen, if any. */
@@ -43,6 +46,8 @@ class MainActivity : Activity() {
     private lateinit var store: Store
     private lateinit var state: TextView
     private lateinit var waiting: TextView
+    private lateinit var offerApp: TextView
+    private lateinit var offerFrames: TextView
     private lateinit var bar: LinearLayout
     private lateinit var barButton: Button
     private val rows = Rows()
@@ -51,12 +56,15 @@ class MainActivity : Activity() {
     private var searching = false
     private var polling = false
     private var picking = false
+    private var asking = false
+    /** This app is being replaced. */
+    var updating = false
     private var updateFor = listOf<String>()
     private var cardText: String? = null
     /** Photos shared with this app before it was set up. */
     private var shared = listOf<Uri>()
     private val tick = object : Runnable {
-        override fun run() { poll(); Fleet.main.postDelayed(this, 5000) }
+        override fun run() { poll(); if (System.currentTimeMillis() - Fleet.asked > 4 * 3600_000L) checkReleases(byHand = false); Fleet.main.postDelayed(this, 5000) }
     }
 
     // ------------------------------------------------------------ screen
@@ -71,6 +79,9 @@ class MainActivity : Activity() {
         }
         state = label("", faint = true).apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
         waiting = label("", 15f).apply { setPadding(dp(16), dp(12), dp(16), dp(12)); setBackgroundColor(0x30F5B800); setOnClickListener { waitingPhotos() } }
+        fun offer(then: () -> Unit) = label("", 15f, bold = true).apply { setPadding(dp(16), dp(12), dp(16), dp(12)); setBackgroundColor(0x302E7D9A); setOnClickListener { then() } }
+        offerApp = offer { updateApp() }
+        offerFrames = offer { updateAll() }
         barButton = Button(this).apply { setOnClickListener { actions(chosen()) } }
         bar = LinearLayout(this).apply {
             setPadding(dp(8), dp(4), dp(8), dp(4))
@@ -82,6 +93,8 @@ class MainActivity : Activity() {
             fitsSystemWindows = true
             addView(state)
             addView(waiting)
+            addView(offerApp)
+            addView(offerFrames)
             addView(list, LinearLayout.LayoutParams(MATCH, 0, 1f))
             addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
         })
@@ -128,6 +141,7 @@ class MainActivity : Activity() {
         menu.add(0, 8, 0, "NAS for photos...")
         menu.add(0, 5, 0, "Prepare SD card...")
         menu.add(0, 6, 0, "Fleet password...")
+        menu.add(0, 9, 0, "Check for updates")
         return true
     }
 
@@ -141,6 +155,7 @@ class MainActivity : Activity() {
             6 -> askPassword(first = false)
             7 -> if (store.nasLogin() == null) askNas { choosePhotos() } else choosePhotos()
             8 -> askNas()
+            9 -> checkReleases(byHand = true)
             else -> return super.onOptionsItemSelected(item)
         }
         return true
@@ -201,6 +216,13 @@ class MainActivity : Activity() {
         val n = if (Sender.running) 0 else Sender.box(this).count()
         waiting.visibility = if (Sender.running || n > 0) View.VISIBLE else View.GONE
         waiting.text = if (Sender.running) Sender.progress else "${photos(n)} waiting to be sent to the NAS" + (Sender.problem?.let { ". $it" } ?: "").let { if (it == "" || it.endsWith('.')) it else "$it." }
+        val r = Fleet.latest
+        val app = r?.app != null && Release.newer(r.version, SelfUpdate.version(this)) && !Fleet.rolling
+        offerApp.visibility = if (app) View.VISIBLE else View.GONE
+        offerApp.text = if (updating) "Updating this app..." else "Update this app to ${r?.version}"
+        val behind = if (r?.frames == null || Fleet.rolling) listOf() else Release.behind(shown, r.version)
+        offerFrames.visibility = if (behind.isEmpty()) View.GONE else View.VISIBLE
+        offerFrames.text = "Update ${if (behind.size == 1) "1 frame" else "${behind.size} frames"} to ${r?.version}"
         bar.visibility = if (selected.isEmpty()) View.GONE else View.VISIBLE
         barButton.text = if (selected.size == 1) "Actions for 1 frame" else "Actions for ${selected.size} frames"
         // Installing takes minutes; a phone that falls asleep would cut the connection.
@@ -584,7 +606,73 @@ class MainActivity : Activity() {
         return null
     }
 
-    private fun install(frames: List<Frame>, file: ByteArray, version: String) {
+    // ------------------------------------------------------------ new versions
+
+    /** By itself this stays quiet about everything that goes wrong: being offline is not worth a message. */
+    private fun checkReleases(byHand: Boolean) {
+        if (asking) return
+        asking = true
+        Fleet.asked = System.currentTimeMillis()
+        if (byHand) state.text = "Looking for new versions..."
+        Release.agent = "PhotoFrames/" + SelfUpdate.version(this)
+        Fleet.background.execute {
+            val r = try { Result.success(Release.latest()) } catch (e: FrameException) { Result.failure(e) }
+            Fleet.main.post {
+                asking = false
+                r.getOrNull()?.let { Fleet.latest = it }
+                val a = Fleet.screen ?: return@post
+                a.redraw()
+                if (!byHand) return@post
+                a.state.text = "${Fleet.frames.size} frames"
+                val now = Fleet.latest
+                if (r.isFailure) a.message(r.exceptionOrNull()!!.message!!)
+                else if (now == null) a.message("Nothing has been published yet.")
+                else if (a.offerApp.visibility != View.VISIBLE && a.offerFrames.visibility != View.VISIBLE) a.message("Everything is up to date. The latest version is ${now.version}.")
+            }
+        }
+    }
+
+    private fun updateApp() {
+        val r = Fleet.latest ?: return
+        val file = r.app ?: return
+        if (updating || Fleet.rolling) return
+        ask("Update this app to version ${r.version}?\n\nAndroid may ask you to allow it. The app closes while it is replaced; open it again afterwards.", "Update") {
+            updating = true; redraw()
+            val app = applicationContext
+            Fleet.background.execute {
+                val bad = try { SelfUpdate.install(app, Release.get(file) { }); null } catch (e: FrameException) { e.message } catch (e: IOException) { "The new version could not be handed to Android: ${e.message}" } catch (e: SecurityException) { "Android refused the installation: ${e.message}" }
+                if (bad != null) Fleet.main.post { updating = false; Fleet.screen?.let { it.updating = false; it.redraw(); it.message(bad) } }
+            }
+        }
+    }
+
+    private fun updateAll() {
+        val r = Fleet.latest ?: return
+        val file = r.frames ?: return
+        if (Fleet.rolling) return
+        val left = ArrayList<String>()
+        // In the order of the list, so it is clear which one goes first; but one that is short of power is the worst to begin with.
+        val frames = Release.behind(shown, r.version, left).sortedBy { it.lowPower }
+        if (frames.isEmpty()) { redraw(); return }
+        val low = frames.filter { it.lowPower }.joinToString(", ") { it.name }
+        val metered = (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered
+        ask("Update ${names(frames)} to version ${r.version}?\n\n\"${frames[0].name}\" goes first. " + (if (frames.size > 1) "The others follow one at a time, but only if that worked. " else "") +
+            "It takes a few minutes per frame. Keep this app open and the frames switched on." +
+            (if (metered) "\n\nThis downloads ${file.size shr 20} MB over a connection that may cost money." else "") +
+            (if (low != "") "\n\nShort of power, which can make the update fail: $low." else "") +
+            (if (left.isNotEmpty()) "\n\nLeft out:\n" + left.joinToString("\n") else ""), "Update") {
+            val before = state.text
+            work({
+                val b = try {
+                    Release.get(file) { p -> Fleet.main.post { Fleet.screen?.state?.text = "Downloading version ${r.version}: $p%" } }
+                } finally { Fleet.main.post { Fleet.screen?.state?.text = before } }
+                if (UpdateFile.version(b) != r.version) throw FrameException("The update file does not hold version ${r.version}.")
+                b
+            }) { b -> install(frames, b, r.version, left) }
+        }
+    }
+
+    private fun install(frames: List<Frame>, file: ByteArray, version: String, left: List<String> = listOf()) {
         val key = Fleet.key ?: return
         if (Fleet.rolling) return
         Fleet.rolling = true
@@ -594,7 +682,7 @@ class MainActivity : Activity() {
         wake.acquire(frames.size * 15 * 60_000L)
         val app = applicationContext
         Fleet.background.execute {
-            var end = "Version $version is installed on ${names(frames)}."
+            var end = "Version $version is installed on ${names(frames)}." + if (left.isEmpty()) "" else "\n\nLeft out:\n" + left.joinToString("\n")
             try {
                 for ((i, f) in frames.withIndex()) {
                     try {

@@ -6,7 +6,7 @@ static class SortTest {
   static void Is(string what, string got, string want) { Console.WriteLine((got == want ? "PASS " : "FAIL ") + what + ": " + got); if (got != want) bad++; }
   [STAThread] static int Main(string[] a) {
     var m = new MainForm(); Func<string, object> g = n => typeof(MainForm).GetField(n, F).GetValue(m);
-    ((Store)g("store")).FleetPassword = "abcdefgh"; m.Show(); Application.DoEvents(); ((Timer)g("timer")).Stop();
+    Release.Api = "http://127.0.0.1:1/"; ((Store)g("store")).FleetPassword = "abcdefgh"; m.Show(); Application.DoEvents(); ((Timer)g("timer")).Stop();
     var fr = (Dictionary<string, Frame>)g("frames"); var list = (ListView)g("list"); fr.Clear(); list.Items.Clear();
     Action<string, string, string, string, object> add = (id, name, ip, ver, photos) => fr[id] = new Frame { Id = id, Name = name, Ip = ip, Port = 1, Version = ver, KeyOk = true, Orientation = id == "c" ? "portrait" : "landscape",
       Note = photos == null ? "off" : "", Status = photos == null ? null : new Dictionary<string, object> { { "photos", photos }, { "nas_online", id != "b" }, { "showing", id + ".jpg" }, { "sync", "ok" } } };

@@ -10,6 +10,7 @@ mod ota;
 mod panel;
 mod peers;
 mod picture;
+mod power;
 mod smb;
 mod touch;
 mod util;
@@ -113,6 +114,7 @@ impl App {
             "peers": self.coord.lock().unwrap().reachable_peers(Instant::now()),
             "slot": ota::slot_name(), "panel_problem": *panel::PROBLEM.lock().unwrap(), "on_trial": ota::on_trial(), "update_blocked": ota::blocked(),
             "last_update": *self.last_update.lock().unwrap(),
+            "power_dips": power::dips().0, "power_last_secs": power::dips().1,
             "uptime_secs": util::uptime() as u64, "temperature": temp.map(|t| t / 1000.0),
         })
     }
@@ -271,7 +273,7 @@ fn manage(app: &Arc<App>, c: &mut mgmt::Conn) -> io::Result<()> {
         let r = match q["cmd"].as_str().unwrap_or("") {
             "status" => ok(app.status()),
             "get_config" => ok(app.cfg.read().unwrap().public_json()),
-            "log" => ok(panel::report(&app.cfg()).replace('\r', "").into()),
+            "log" => ok(panel::report(&app.cfg(), &app.data).replace('\r', "").into()),
             "unreadable" => ok(json!(app.lib.read().unwrap().failed)),
             "identify" => { app.identify.store(true, SeqCst); ok(true.into()) }
             "next" => { app.skip.store(true, SeqCst); ok(true.into()) }
@@ -766,6 +768,8 @@ fn main() {
     let data = PathBuf::from(std::env::var("PF_DATA").unwrap_or("/data".into()));
     let _ = std::fs::create_dir_all(data.join("photos"));
     let _ = std::fs::remove_file(data.join("incoming.pfu"));
+    ota::keep_trial_log(&data);
+    std::thread::spawn(power::run);
     let dog = Watchdog::open();
     ota::upgrade_bootloader_if_needed();
     let store = Store::new(&data);
@@ -817,7 +821,7 @@ fn main() {
     }
     let (gestures, touch) = mpsc::channel();
     std::thread::spawn(move || touch::run(gestures));
-    spawn!(|a: &Arc<App>| panel::report_if_needed(|| a.cfg()));
+    spawn!(|a: &Arc<App>| panel::report_if_needed(|| a.cfg(), &a.data));
 
     let disp = loop {
         match Display::open(|| dog.beat()) {
