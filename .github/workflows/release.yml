@@ -70,7 +70,10 @@ jobs:
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          # Drafts are only visible to this job.
+          if gh release view "v$VERSION" > /dev/null 2>&1; then echo "::error::There is already a release or draft v$VERSION; delete it first"; exit 1; fi
           (cd release && sha256sum * > /tmp/SHA256SUMS.txt && mv /tmp/SHA256SUMS.txt . && ls -la)
           pre=(); [[ $VERSION == *-* ]] && pre=(--prerelease)
           gh release create "v$VERSION" release/* --draft "${pre[@]}" --target "$GITHUB_SHA" --title "Photo frames $VERSION" \
