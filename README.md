@@ -64,7 +64,7 @@ Open the manager. If your PC is on another VLAN, enter the frames' network under
 3. Enter the **same fleet password** as in the Windows app.
 4. If the phone is on another VLAN: menu, *Networks to search*, and enter the frames' network.
 
-Tap a frame for its actions. Hold one to select several. Search, sorting, *Prepare SD card* and the fleet password are in the menu at the top.
+Tap a frame for its details and actions. Hold one to select several. *Add photos*, *SD card* and *Updates* are along the bottom; search, sorting, networks and the fleet password are in the menu at the top.
 
 **Adding photos from the phone**
 

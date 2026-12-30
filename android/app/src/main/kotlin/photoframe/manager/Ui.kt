@@ -30,8 +30,8 @@ fun Context.column(pad: Int = 0) = LinearLayout(this).apply {
 fun Context.label(text: String, size: Float = 14f, bold: Boolean = false, faint: Boolean = false) = TextView(this).apply {
     this.text = text
     textSize = size
-    if (bold) setTypeface(Typeface.DEFAULT_BOLD)
-    if (faint) alpha = 0.7f
+    if (bold) setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+    if (faint) setTextColor(Look.FAINT)
 }
 
 fun circle(color: Int) = GradientDrawable().apply {
@@ -77,8 +77,8 @@ class FieldsView(private val activity: Activity, initial: Map<String, String?>) 
 
     init {
         for (f in Fields.all.filter { it.key in initial }) {
-            f.head?.let { view.addView(activity.label(it, 16f, bold = true).apply { setPadding(0, activity.dp(18), 0, 0) }) }
-            view.addView(activity.label(f.label, faint = true).apply { setPadding(0, activity.dp(10), 0, 0) })
+            f.head?.let { view.addView(activity.label(it, 16f, bold = true).apply { setPadding(0, activity.dp(24), 0, 0) }) }
+            view.addView(activity.label(f.label, faint = true).apply { setPadding(0, activity.dp(12), 0, activity.dp(5)) })
             if (f.choices != null) addChoice(f, f.choices, initial[f.key]) else addText(f, initial[f.key])
         }
         followOrientation()

@@ -51,6 +51,7 @@ class MainActivity : Activity() {
     private lateinit var bar: LinearLayout
     private lateinit var barButton: Button
     private val rows = Rows()
+    private lateinit var overview: Overview
     private var shown = listOf<Frame>()
     private val selected = LinkedHashSet<String>()
     private var searching = false
@@ -73,30 +74,35 @@ class MainActivity : Activity() {
         super.onCreate(saved)
         store = Store(this)
         val list = ListView(this).apply {
+            overview = Overview(context) { if (selected.isEmpty()) actions(listOf(it)) else toggle(it) }
+            addHeaderView(overview.view, null, false)
             adapter = rows
-            setOnItemClickListener { _, _, i, _ -> if (selected.isEmpty()) actions(listOf(shown[i])) else toggle(shown[i]) }
-            setOnItemLongClickListener { _, _, i, _ -> toggle(shown[i]); true }
+            divider = null
+            setSelector(android.graphics.drawable.ColorDrawable(0)) // the cards show the touch themselves
+            // The overview above the first frame counts as a row.
+            setOnItemClickListener { l, _, i, _ -> (l.getItemAtPosition(i) as? Frame)?.let { if (selected.isEmpty()) actions(listOf(it)) else toggle(it) } }
+            setOnItemLongClickListener { l, _, i, _ -> (l.getItemAtPosition(i) as? Frame)?.let { toggle(it) }; true }
         }
-        state = label("", faint = true).apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
-        waiting = label("", 15f).apply { setPadding(dp(16), dp(12), dp(16), dp(12)); setBackgroundColor(0x30F5B800); setOnClickListener { waitingPhotos() } }
-        fun offer(then: () -> Unit) = label("", 15f, bold = true).apply { setPadding(dp(16), dp(12), dp(16), dp(12)); setBackgroundColor(0x302E7D9A); setOnClickListener { then() } }
+        state = label("", faint = true).apply { setPadding(dp(16), dp(2), dp(16), dp(12)) }
+        waiting = label("", 15f).apply { setPadding(dp(16), dp(12), dp(16), dp(12)); background = tappable(Look.CARD, 14, Look.WARN); setOnClickListener { waitingPhotos() } }
+        fun offer(then: () -> Unit) = label("", 15f, bold = true).apply { setPadding(dp(16), dp(12), dp(16), dp(12)); gravity = Gravity.CENTER; background = tappable(Look.ACCENT, 24); setOnClickListener { then() } }
         offerApp = offer { updateApp() }
         offerFrames = offer { updateAll() }
-        barButton = Button(this).apply { setOnClickListener { actions(chosen()) } }
+        barButton = Button(this).apply { background = tappable(Look.ACCENT, 24); setOnClickListener { actions(chosen()) } }
         bar = LinearLayout(this).apply {
-            setPadding(dp(8), dp(4), dp(8), dp(4))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             addView(barButton, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(Button(this@MainActivity).apply { text = "Clear"; setOnClickListener { selected.clear(); redraw() } })
+            addView(Button(this@MainActivity).apply { text = "Clear"; setOnClickListener { selected.clear(); redraw() } }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(8) })
             visibility = View.GONE
         }
         setContentView(column().apply {
             fitsSystemWindows = true
             addView(state)
-            addView(waiting)
-            addView(offerApp)
-            addView(offerFrames)
+            for (v in listOf(waiting, offerApp, offerFrames)) addView(v, LinearLayout.LayoutParams(MATCH, WRAP).apply { leftMargin = dp(12); rightMargin = dp(12); bottomMargin = dp(10) })
             addView(list, LinearLayout.LayoutParams(MATCH, 0, 1f))
             addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(navigation(Triple("Frames", "nav_frames", { selected.clear(); redraw(); list.setSelection(0) }), Triple("Add photos", "nav_photos", { newPhotos() }),
+                Triple("SD card", "nav_card", { prepareCard() }), Triple("Updates", "nav_updates", { checkReleases(byHand = true) })), LinearLayout.LayoutParams(MATCH, WRAP))
         })
         saved?.getStringArrayList("selected")?.let { selected.addAll(it) }
         saved?.getStringArrayList("updateFor")?.let { updateFor = it }
@@ -133,15 +139,12 @@ class MainActivity : Activity() {
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, 7, 0, "Add photos").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-        menu.add(0, 1, 0, "Search").setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+        menu.add(0, 1, 0, "Search").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         menu.add(0, 2, 0, "Sort by...")
         menu.add(0, 3, 0, "Select all")
         menu.add(0, 4, 0, "Networks to search...")
         menu.add(0, 8, 0, "NAS for photos...")
-        menu.add(0, 5, 0, "Prepare SD card...")
         menu.add(0, 6, 0, "Fleet password...")
-        menu.add(0, 9, 0, "Check for updates")
         return true
     }
 
@@ -151,15 +154,14 @@ class MainActivity : Activity() {
             2 -> sortMenu()
             3 -> { shown.forEach { selected += it.id }; redraw() }
             4 -> askNetworks()
-            5 -> prepareCard()
             6 -> askPassword(first = false)
-            7 -> if (store.nasLogin() == null) askNas { choosePhotos() } else choosePhotos()
             8 -> askNas()
-            9 -> checkReleases(byHand = true)
             else -> return super.onOptionsItemSelected(item)
         }
         return true
     }
+
+    private fun newPhotos() = if (store.nasLogin() == null) askNas { choosePhotos() } else choosePhotos()
 
     private inner class Rows : BaseAdapter() {
         override fun getCount() = shown.size
@@ -171,16 +173,9 @@ class MainActivity : Activity() {
             val f = shown[i]
             @Suppress("UNCHECKED_CAST") val t = v.tag as Array<View>
             val health = f.health
-            t[0].background = circle(when (health) {
-                Health.UNREACHABLE -> 0xFFD63031.toInt()
-                Health.UNHEALTHY -> 0xFFF5B800.toInt()
-                Health.HEALTHY -> 0xFF22A046.toInt()
-                Health.UNKNOWN -> 0x40808080
-            })
+            t[0].background = circle(Look.light(health))
             // For TalkBack, and for anyone who cannot tell the colours apart.
-            t[0].contentDescription = when (health) {
-                Health.UNREACHABLE -> "Not reachable"; Health.UNHEALTHY -> "Needs attention"; Health.HEALTHY -> "Healthy"; Health.UNKNOWN -> "Checking"
-            }
+            t[0].contentDescription = Look.words(health)
             val s = f.status
             (t[1] as TextView).text = f.name
             (t[2] as TextView).text = f.statusText()
@@ -189,7 +184,9 @@ class MainActivity : Activity() {
             val showing = s?.text("showing") ?: ""
             (t[4] as TextView).text = "Now showing $showing"
             t[4].visibility = if (showing == "" || health == Health.UNREACHABLE) View.GONE else View.VISIBLE
-            v.setBackgroundColor(if (f.id in selected) 0x402E7D9A else 0)
+            // Only when it changes: a new background would cut the touch effect short.
+            val on = f.id in selected
+            if (t[6].tag != on) { t[6].tag = on; t[6].background = if (on) tappable(Look.RAISED, 14, Look.LIGHT) else tappable(Look.CARD) }
             t[5].alpha = if (health == Health.UNREACHABLE) 0.6f else 1f
             return v
         }
@@ -201,17 +198,22 @@ class MainActivity : Activity() {
             val detail = label("", 13f, faint = true)
             val showing = label("", 13f, faint = true).apply { setSingleLine(true) }
             val text = column().apply { listOf(name, status, detail, showing).forEach { addView(it) } }
-            return LinearLayout(this@MainActivity).apply {
-                setPadding(dp(16), dp(12), dp(16), dp(12))
-                addView(light, LinearLayout.LayoutParams(dp(14), dp(14)).apply { topMargin = dp(5); rightMargin = dp(14) })
+            val card = LinearLayout(this@MainActivity).apply {
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                addView(light, LinearLayout.LayoutParams(dp(12), dp(12)).apply { topMargin = dp(6); rightMargin = dp(12) })
                 addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
-                tag = arrayOf(light, name, status, detail, showing, text)
+            }
+            return column().apply {
+                setPadding(dp(12), 0, dp(12), dp(10))
+                addView(card, LinearLayout.LayoutParams(MATCH, WRAP))
+                tag = arrayOf(light, name, status, detail, showing, text, card)
             }
         }
     }
 
     fun redraw() {
         shown = Order.sort(Fleet.frames.values, store.sortBy, store.descending)
+        overview.show(shown)
         rows.notifyDataSetChanged()
         val n = if (Sender.running) 0 else Sender.box(this).count()
         waiting.visibility = if (Sender.running || n > 0) View.VISIBLE else View.GONE
@@ -312,6 +314,7 @@ class MainActivity : Activity() {
             "Install update" to { chooseUpdate(frames) })
         if (frames.size == 1) items += "Log" to { log(frames[0]) }
         AlertDialog.Builder(this).setTitle(if (frames.size == 1) frames[0].name else names(frames))
+            .apply { if (frames.size == 1) setCustomTitle(details(frames[0])) }
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
             .setNegativeButton("Cancel", null).show()
     }
@@ -359,7 +362,7 @@ class MainActivity : Activity() {
         val e = EditText(this).apply { setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD; setText(store.password) }
         val c = column(20).apply {
             addView(label("Enter the same fleet password as in the Windows app (there: Fleet password...). It protects the settings, the stored passwords and updates of all your frames."))
-            addView(e, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(e, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14) })
         }
         form("Fleet password", c, if (first) "Continue" else "Save") {
             if (e.text.length < 8) { message("The fleet password has at least 8 characters."); false }
@@ -371,7 +374,7 @@ class MainActivity : Activity() {
         val e = EditText(this).apply { setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; hint = "10.10.40.0/24"; setText(store.networks) }
         val c = column(20).apply {
             addView(label("Networks this phone is not part of, for example the frames' VLAN. Separate several with commas."))
-            addView(e, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(e, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14) })
         }
         form("Networks to search", c, "Search") {
             try { Search.expand(e.text.toString()); store.networks = e.text.toString().trim(); store.save(); search(); true }
@@ -438,7 +441,7 @@ class MainActivity : Activity() {
         s.adapter = WrappingAdapter(this, listOf(Choice("", "By shape: $by"), Choice("landscape", "All on the landscape frames"), Choice("portrait", "All on the portrait frames")))
         val c = column(20).apply {
             addView(label("Show on", faint = true))
-            addView(s, LinearLayout.LayoutParams(MATCH, WRAP))
+            addView(s, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(5) })
             if (p.refused.isNotEmpty()) addView(label("Left out:\n" + p.refused.joinToString("\n")).apply { setPadding(0, dp(12), 0, 0) })
             addView(label("The photos are copied to the NAS. The originals stay on the phone.", faint = true).apply { setPadding(0, dp(12), 0, 0) })
         }
@@ -487,7 +490,7 @@ class MainActivity : Activity() {
         c.addView(label("Photos go to these folders on the NAS. The user must be allowed to write there; the frames' own user should stay read-only."))
         fun input(key: String, caption: String, start: String, kind: Int) = EditText(this).apply {
             setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT or kind; setText(store.nas[key] ?: start)
-            c.addView(label(caption, faint = true).apply { setPadding(0, dp(10), 0, 0) }); c.addView(this, LinearLayout.LayoutParams(MATCH, WRAP))
+            c.addView(label(caption, faint = true).apply { setPadding(0, dp(12), 0, dp(5)) }); c.addView(this, LinearLayout.LayoutParams(MATCH, WRAP))
         }
         val l = input("landscape", "Folder for landscape photos", Fields.defaultPath("landscape"), InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         val p = input("portrait", "Folder for portrait photos", Fields.defaultPath("portrait"), InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)

@@ -3,10 +3,4 @@
     <string name="app">Photo Frames</string>
     <string name="add">Add to photo frames</string>
     <color name="brand">#1F5F78</color>
-    <color name="brand_dark">#17485B</color>
-    <style name="App" parent="android:Theme.Material.Light.DarkActionBar">
-        <item name="android:colorPrimary">@color/brand</item>
-        <item name="android:colorPrimaryDark">@color/brand_dark</item>
-        <item name="android:colorAccent">@color/brand</item>
-    </style>
 </resources>
