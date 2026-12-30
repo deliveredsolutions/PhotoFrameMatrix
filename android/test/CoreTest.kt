@@ -34,6 +34,11 @@ fun main(a: Array<String>) = Thread {
     same("copying", JSONObject("{$ok}").put("syncing", true).put("sync_progress", org.json.JSONArray("[2,9]")).toString().let { frame("x", "x", "", "", it).statusText() }, "Copying photo 3 of 9")
     for ((text, want) in listOf("NAS 10.10.1.254 is offline" to "HEALTHY", "NAS refused the username or password" to "UNHEALTHY"))
         same(text, frame("x", "x", "", "", JSONObject("{$ok}").put("nas_online", false).put("sync", text).toString()).health.toString(), want)
+    fun n(online: Boolean?, sync: String) = frame("n", "N$online", "", "", JSONObject("{$ok}").put("nas_online", online ?: JSONObject.NULL).put("sync", sync).toString())
+    same("NAS off is not in the status", n(false, "NAS 10.10.1.254 is offline").statusText(), "OK")
+    val off = n(false, "the NAS stopped responding"); val on = n(true, "x")
+    same("NAS in one place", listOf(listOf(on, on), listOf(off, off), listOf(on, off, on), listOf(on, n(false, "NAS refused the username or password")), listOf(n(null, "x"))).map { l -> Frame.nas(l).let { it.word + ": " + it.note } },
+        listOf("Online: All frames reach it", "Offline: Photos come from the SD cards", "2 of 3: Not reached by Nfalse", "Problem: See Nfalse", "-: Not checked yet"))
     val fs = listOf(frame("a", "Frame 10", "10.10.40.9", "1.0.10", """{"photos":250,"sync":"x"}"""), frame("b", "Frame 2", "10.10.40.101", "1.0.9", """{"photos":1000,"sync":"x"}"""),
         frame("c", "frame 1", "10.10.40.20", "1.0.1", """{"photos":0,"sync":"x"}"""), frame("d", "Attic", "10.10.40.100", "", null))
     fun o(by: SortBy, d: Boolean = false) = Order.sort(fs, by, d).joinToString("") { it.id }

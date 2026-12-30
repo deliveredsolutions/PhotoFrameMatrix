@@ -21,20 +21,20 @@ namespace PhotoFrameManager
         public static int Px(int v) { return (int)Math.Round(v * Scale); }
         public static int TextWidth(string t) { return TextRenderer.MeasureText(t, Font).Width; }
 
-        public static Button Button(string text, EventHandler click)
+        public static Pill Button(string text, EventHandler click, Look look = Look.Quiet)
         {
-            var b = new Button { Text = text, AutoSize = true, Padding = new Padding(8, 3, 8, 3), Margin = new Padding(0, 0, 8, 8), UseVisualStyleBackColor = true };
+            var b = new Pill { Text = text, Look = look, AutoSize = true, Margin = new Padding(0, 0, Px(8), Px(8)) };
             if (click != null) b.Click += click;
             return b;
         }
         public static Label Label(string text) { return new Label { Text = text, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 12, 6) }; }
-        public static Label Hint(string text) { return new Label { Text = text, AutoSize = true, Tag = "wrap", ForeColor = SystemColors.GrayText, Margin = new Padding(0, 0, 0, 10) }; }
-        public static void Error(IWin32Window w, string m) { MessageBox.Show(w, m, "Photo Frame Manager", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
-        public static bool Ask(IWin32Window w, string m) { return MessageBox.Show(w, m, "Photo Frame Manager", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK; }
+        public static Label Hint(string text) { return new Label { Text = text, AutoSize = true, Tag = "wrap", ForeColor = Theme.Faint, Margin = new Padding(0, 0, 0, 10) }; }
+        public static void Error(IWin32Window w, string m) { using (var f = new MessageForm(m, false)) f.ShowDialog(w); }
+        public static bool Ask(IWin32Window w, string m) { using (var f = new MessageForm(m, true)) return f.ShowDialog(w) == DialogResult.OK; }
         public static void Dialog(Form f, string title)
         {
             f.Text = title; f.Font = Font; f.FormBorderStyle = FormBorderStyle.Sizable; f.MinimizeBox = false; f.ShowInTaskbar = false; f.ShowIcon = false;
-            f.StartPosition = FormStartPosition.CenterParent;
+            f.StartPosition = FormStartPosition.CenterParent; Theme.TitleBar(f);
         }
 
         /// Fills a dialog: content that stretches and scrolls, and a footer that is always visible.
@@ -44,7 +44,7 @@ namespace PhotoFrameManager
             content.ColumnStyles.Clear(); content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             content.AutoSize = true; content.AutoSizeMode = AutoSizeMode.GrowAndShrink; content.Dock = DockStyle.Top;
             var scroll = new Panel { AutoScroll = true, Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(pad, pad, pad, 0) };
-            scroll.Controls.Add(content);
+            scroll.Controls.Add(content); Theme.Scrollbars(scroll);
             var bottom = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(pad, 0, pad, pad) };
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             foreach (var c in footer) bottom.Controls.Add(c);
@@ -83,11 +83,26 @@ namespace PhotoFrameManager
         {
             var p = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, Margin = new Padding(0, 12, 0, 0) };
             var c = Button("Cancel", (s, e) => f.DialogResult = DialogResult.Cancel);
-            var o = Button(ok, (s, e) => accept());
+            var o = Button(ok, (s, e) => accept(), Look.Primary);
             c.Margin = new Padding(8, 0, 0, 0); o.Margin = Padding.Empty;
             p.Controls.Add(c); p.Controls.Add(o);
             f.AcceptButton = o; f.CancelButton = c;
             return p;
+        }
+    }
+
+    /// A message or a question.
+    class MessageForm : Form
+    {
+        public MessageForm(string text, bool question)
+        {
+            Ui.Dialog(this, "Photo Frame Manager");
+            var t = new TableLayoutPanel { ColumnCount = 1 };
+            t.Controls.Add(new Label { Text = text, AutoSize = true, Tag = "wrap", UseMnemonic = false, Margin = new Padding(0, 0, 0, 4) });
+            var b = Ui.Buttons(this, "OK", () => DialogResult = DialogResult.OK);
+            if (!question) { b.Controls.RemoveAt(0); CancelButton = AcceptButton; }
+            Ui.Fill(this, t, Ui.Px(520), b);
+            MinimumSize = Size.Empty;
         }
     }
 
@@ -125,20 +140,22 @@ namespace PhotoFrameManager
 
         public void Head(string t)
         {
-            var l = new Label { Text = t, AutoSize = true, Font = new Font(Ui.Font, FontStyle.Bold), Margin = new Padding(0, 10, 0, 4) };
+            var l = new Label { Text = t, AutoSize = true, Font = Theme.Title, Margin = new Padding(0, 14, 0, 4) };
             Controls.Add(l); SetColumnSpan(l, 2);
         }
         void Add(string key, string label, Control c)
         {
             LabelWidth = Math.Max(LabelWidth, Ui.TextWidth(label) + 16);
+            map[key] = c;
+            if (c is TextBox) c = new Input((TextBox)c); else if (c is ComboBox) c = new Slot((ComboBox)c);
             c.Anchor = AnchorStyles.Left | AnchorStyles.Right; c.Margin = new Padding(0, 3, 0, 3);
-            Controls.Add(Ui.Label(label)); Controls.Add(c); map[key] = c; initial[key] = Get(key);
+            Controls.Add(Ui.Label(label)); Controls.Add(c); initial[key] = Get(key);
         }
         public new void Text(string key, string label, bool secret = false) { Add(key, label, new TextBox { UseSystemPasswordChar = secret }); }
         public void Pick(string key, string label, Choice[] items)
         {
-            var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }; c.Items.AddRange(items);
-            int widest = items.Max(i => Ui.TextWidth(i.Text)) + SystemInformation.VerticalScrollBarWidth + Ui.Px(12);
+            var c = new Combo(); c.Items.AddRange(items);
+            int widest = items.Max(i => Ui.TextWidth(i.Text)) + SystemInformation.VerticalScrollBarWidth + Ui.Px(40);
             c.DropDownWidth = widest; ValueWidth = Math.Max(ValueWidth, widest);
             Add(key, label, c);
         }
@@ -166,7 +183,8 @@ namespace PhotoFrameManager
             initial[key] = Get(key);
         }
         public bool Changed(string key) { return Get(key) != initial[key]; }
-        public void Disable(string key) { map[key].Enabled = false; }
+        /// Read-only rather than disabled: Windows draws disabled text fields in its own light grey.
+        public void Disable(string key) { var t = (TextBox)map[key]; t.ReadOnly = true; t.TabStop = false; t.ForeColor = Theme.Faint; }
 
         /// Collect fields into the frame's JSON layout ("wifi.ssid" becomes {"wifi":{"ssid":..}}).
         public Json Collect(bool onlyChanged)
@@ -225,7 +243,7 @@ namespace PhotoFrameManager
 
     class PasswordForm : Form
     {
-        readonly TextBox box = new TextBox { Anchor = AnchorStyles.Left | AnchorStyles.Right };
+        readonly TextBox box = new TextBox();
         public string Password { get { return box.Text; } }
         public PasswordForm(string current)
         {
@@ -233,7 +251,7 @@ namespace PhotoFrameManager
             var t = new TableLayoutPanel { ColumnCount = 1 };
             t.Controls.Add(Ui.Hint("One password for all your frames. It goes onto every SD card you prepare and protects the settings, the stored " +
                 "passwords and updates. Keep a copy: without it, frames can only be changed by preparing their SD cards again."));
-            t.Controls.Add(box); box.Text = current;
+            t.Controls.Add(new Input(box) { Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = Padding.Empty }); box.Text = current;
             if (current == "")
             {
                 const string abc = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -286,7 +304,7 @@ namespace PhotoFrameManager
     {
         public const string Label = "FRAMESETUP";
         readonly Fields f = new Fields();
-        readonly ComboBox drive = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Anchor = AnchorStyles.Left | AnchorStyles.Right };
+        readonly ComboBox drive = new Combo();
         readonly Label result = new Label { AutoSize = true, Tag = "wrap", Margin = new Padding(0, 8, 0, 0) };
         readonly Store store;
 
@@ -299,7 +317,7 @@ namespace PhotoFrameManager
                 "If Windows offers to format a drive, choose Cancel."));
             var row = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Dock = DockStyle.Fill, Margin = Padding.Empty };
             row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            row.Controls.Add(Ui.Label("SD card")); row.Controls.Add(drive); row.Controls.Add(Ui.Button("Look again", (o, e) => Drives()));
+            row.Controls.Add(Ui.Label("SD card")); row.Controls.Add(new Slot(drive) { Anchor = AnchorStyles.Left | AnchorStyles.Right }); row.Controls.Add(Ui.Button("Look again", (o, e) => Drives()));
             t.Controls.Add(row);
             f.Head("Frame"); f.Text("name", "Name");
             f.Common("Suggested from the orientation. Change it if your photos are elsewhere.");
@@ -326,7 +344,7 @@ namespace PhotoFrameManager
             Say(drive.Items.Count > 0 ? "" : "No photo frame SD card found.", false);
         }
 
-        void Say(string s, bool good) { result.Text = s; result.ForeColor = good ? Color.DarkGreen : Color.Firebrick; }
+        void Say(string s, bool good) { result.Text = s; result.ForeColor = good ? Theme.Good : Theme.Bad; }
 
         public static void WriteSetup(string folder, Json setup, byte[] key)
         {
@@ -421,13 +439,17 @@ namespace PhotoFrameManager
     {
         readonly Store store = Store.Load();
         readonly Dictionary<string, Frame> frames = new Dictionary<string, Frame>();
-        readonly ListView list = new ListView { View = View.Details, FullRowSelect = true, HideSelection = false, Dock = DockStyle.Fill, MultiSelect = true };
-        readonly TextBox nets = new TextBox { Width = Ui.Px(260), Margin = new Padding(0, 3, 8, 0) };
-        readonly Label state = new Label { AutoSize = true, Margin = new Padding(0, 4, 0, 0) };
+        readonly ListView list = new ListView { View = View.Details, FullRowSelect = true, HideSelection = false, Dock = DockStyle.Fill, MultiSelect = true, BorderStyle = BorderStyle.None, BackColor = Theme.Card, ForeColor = Theme.Text };
+        readonly TextBox nets = new TextBox();
+        readonly Label state = new Label { AutoSize = true, ForeColor = Theme.Faint, Margin = new Padding(0, 6, 0, 0), Tag = "wrap" };
         readonly Button search;
+        readonly Figure online = new Figure(), attention = new Figure(), photos = new Figure(), nas = new Figure();
+        readonly Bars heat = new Bars();
+        readonly Details details = new Details();
+        ListViewItem under;
         readonly List<Button> needSelection = new List<Button>();
         readonly Timer timer = new Timer { Interval = 5000 };
-        public const int StatusColumn = 7;
+        public const int StatusColumn = 5;
         readonly RowOrder order = new RowOrder();
         byte[] key;
         bool searching, polling, rolling, asking;
@@ -438,22 +460,30 @@ namespace PhotoFrameManager
         public MainForm()
         {
             Text = "Photo Frame Manager"; Font = Ui.Font; AutoScaleMode = AutoScaleMode.Font;
+            Theme.TitleBar(this);
             var area = Screen.PrimaryScreen.WorkingArea;
-            ClientSize = new Size(Math.Min(Ui.Px(1320), area.Width - Ui.Px(40)), Math.Min(Ui.Px(620), area.Height - Ui.Px(60))); MinimumSize = new Size(Ui.Px(760), Ui.Px(360)); StartPosition = FormStartPosition.CenterScreen;
-            foreach (var c in new[] { "Name:130", "Orientation:110", "Address:110", "Version:85", "Photos:85", "NAS:80", "Now showing:200", "Status:340" })
+            ClientSize = new Size(Math.Min(Ui.Px(1440), area.Width - Ui.Px(40)), Math.Min(Ui.Px(820), area.Height - Ui.Px(60))); MinimumSize = new Size(Ui.Px(760), Ui.Px(480)); StartPosition = FormStartPosition.CenterScreen;
+            foreach (var c in new[] { "Name:170", "Address:105", "Version:75", "Photos:75", "Now showing:130", "Status:240" })
                 list.Columns.Add(c.Split(':')[0], Ui.Px(int.Parse(c.Split(':')[1])));
-            // The status column takes whatever width is left.
+            // The only way to give a list like this taller rows.
+            list.SmallImageList = new ImageList { ImageSize = new Size(1, Ui.Px(38)) };
+            Theme.Scrollbars(list);
+            // The status column takes whatever width is left; where that is little, "Now showing" gives some up.
             list.ClientSizeChanged += (s, e) =>
             {
-                int used = 0;
-                for (int i = 0; i < list.Columns.Count - 1; i++) used += list.Columns[i].Width;
-                int w = Math.Max(Ui.Px(340), list.ClientSize.Width - used);
-                if (list.Columns[list.Columns.Count - 1].Width != w) list.Columns[list.Columns.Count - 1].Width = w;
+                int used = 0, n = list.Columns.Count;
+                for (int i = 0; i < n - 2; i++) used += list.Columns[i].Width;
+                int rest = list.ClientSize.Width - used, show = rest < Ui.Px(400) ? Ui.Px(95) : rest > Ui.Px(560) ? Ui.Px(170) : Ui.Px(130), w = Math.Max(Ui.Px(200), rest - show);
+                if (list.Columns[n - 2].Width != show) list.Columns[n - 2].Width = show;
+                if (list.Columns[n - 1].Width != w) list.Columns[n - 1].Width = w;
             };
-            list.OwnerDraw = true;
+            list.OwnerDraw = true; list.ShowItemToolTips = true;
             // Protected in ListView, but the only way to redraw without flicker.
             typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(list, true, null);
-            list.DrawColumnHeader += (s, e) => e.DrawDefault = true;
+            list.DrawColumnHeader += DrawHeader;
+            list.DrawItem += (s, e) => { };
+            list.MouseMove += (s, e) => Over(list.GetItemAt(e.X, e.Y));
+            list.MouseLeave += (s, e) => Over(null);
             list.DrawSubItem += DrawCell;
             foreach (ColumnHeader h in list.Columns) h.Tag = h.Text;
             order.Column = Math.Max(0, Math.Min(store.SortColumn, list.Columns.Count - 1)); order.Descending = store.SortDescending;
@@ -465,23 +495,40 @@ namespace PhotoFrameManager
                 ShowOrder(); Sort();
                 store.SortColumn = order.Column; store.SortDescending = order.Descending; store.Save();
             };
-            list.SelectedIndexChanged += (s, e) => Buttons();
+            list.SelectedIndexChanged += (s, e) => { Buttons(); Overview(); };
             list.DoubleClick += (s, e) => EditSettings();
 
-            var top = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = Padding.Empty };
+            var side = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Side, Margin = Padding.Empty, Padding = new Padding(Ui.Px(8), Ui.Px(14), 0, 0) };
+            Action<string, string, Action> go = (t, icon, a) => side.Controls.Add(new Pill { Look = Look.Side, Text = t, Picture = icon, Active = a == null, TabStop = a != null, AutoSize = true, Margin = new Padding(0, 0, 0, Ui.Px(8)), Tag = a });
+            go("Frames", "frames", null);
+            go("SD card", "card", () => { using (var f = new CardForm(store)) f.ShowDialog(this); });
+            go("Password", "key", () => AskPassword());
+            go("Updates", "update", () => CheckReleases(true));
+            var tips = new ToolTip();
+            foreach (Pill p in side.Controls) { var a = (Action)p.Tag; if (a != null) p.Click += (s, e) => a(); }
+            tips.SetToolTip(side.Controls[1], "Prepare SD card"); tips.SetToolTip(side.Controls[2], "Fleet password"); tips.SetToolTip(side.Controls[3], "Check for updates");
+
+            var top = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 0, 0, Ui.Px(8)) };
+            top.Controls.Add(new Label { Text = "Frames", Font = Theme.Title, AutoSize = true, Margin = new Padding(0, Ui.Px(3), Ui.Px(24), 0) });
+            var other = Ui.Label("Also search in"); other.ForeColor = Theme.Faint; other.Anchor = AnchorStyles.Top | AnchorStyles.Left; other.Margin = new Padding(0, Ui.Px(8), Ui.Px(8), 0); top.Controls.Add(other);
+            top.Controls.Add(new Input(nets) { Width = Ui.Px(230), Margin = new Padding(0, 0, Ui.Px(8), Ui.Px(8)) });
+            nets.Text = store.Networks; nets.AccessibleName = "Also search in";
+            nets.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; DoSearch(); } };
+            tips.SetToolTip(nets, "Networks this PC is not part of, for example the frames' VLAN: 10.10.20.0/24");
             search = Ui.Button("Search for frames", (s, e) => DoSearch());
             top.Controls.Add(search);
-            top.Controls.Add(Ui.Label("Also search in")); top.Controls.Add(nets);
-            nets.Text = store.Networks;
-            new ToolTip().SetToolTip(nets, "Networks this PC is not part of, for example the frames' VLAN: 10.10.20.0/24");
-            top.Controls.Add(Ui.Button("Prepare SD card...", (s, e) => { using (var f = new CardForm(store)) f.ShowDialog(this); }));
-            top.Controls.Add(Ui.Button("Fleet password...", (s, e) => AskPassword()));
+            updateSelf = Ui.Button("", (s, e) => UpdateSelf(), Look.Primary); updateSelf.Visible = false; top.Controls.Add(updateSelf);
+            updateAll = Ui.Button("", (s, e) => UpdateAll(), Look.Primary); updateAll.Visible = false; top.Controls.Add(updateAll);
 
-            top.Controls.Add(Ui.Button("Check for updates", (s, e) => CheckReleases(true)));
-            updateSelf = Ui.Button("", (s, e) => UpdateSelf()); updateSelf.Visible = false; updateSelf.Font = new Font(Ui.Font, FontStyle.Bold); top.Controls.Add(updateSelf);
-            updateAll = Ui.Button("", (s, e) => UpdateAll()); updateAll.Visible = false; updateAll.Font = new Font(Ui.Font, FontStyle.Bold); top.Controls.Add(updateAll);
+            var cards = new TableLayoutPanel { Dock = DockStyle.Fill, Height = Ui.Px(150), ColumnCount = 5, RowCount = 1, Margin = new Padding(0, 0, 0, Ui.Px(14)) };
+            foreach (var w in new[] { 15f, 15f, 15f, 16f, 39f }) cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, w));
+            foreach (var c in new Control[] { online, attention, photos, nas, heat }) { c.Dock = DockStyle.Fill; c.Margin = new Padding(0, 0, c == heat ? 0 : Ui.Px(14), 0); cards.Controls.Add(c); }
+            heat.Picked += f => { foreach (ListViewItem i in list.Items) { i.Selected = i.Tag == f; if (i.Selected) i.EnsureVisible(); } list.Focus(); };
 
-            var bottom = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, 10, 0, 0) };
+            var table = new Card { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(Ui.Px(10), Ui.Px(8), Ui.Px(10), Ui.Px(10)) };
+            table.Controls.Add(list);
+
+            var bottom = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = new Padding(0, Ui.Px(14), 0, 0) };
             Action<string, Action> add = (t, a) => { var b = Ui.Button(t, (s, e) => a()); needSelection.Add(b); bottom.Controls.Add(b); };
             add("Settings...", EditSettings);
             add("Show name on frame", () => Each("identify"));
@@ -491,11 +538,26 @@ namespace PhotoFrameManager
             add("Install update...", InstallUpdate);
             add("Log...", ShowLog);
 
-            var t2 = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1 };
-            t2.RowStyles.Add(new RowStyle(SizeType.AutoSize)); t2.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            t2.RowStyles.Add(new RowStyle(SizeType.AutoSize)); t2.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            t2.Controls.Add(top); t2.Controls.Add(list); t2.Controls.Add(bottom); t2.Controls.Add(state);
-            Controls.Add(t2);
+            var middle = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(Ui.Px(18), Ui.Px(16), Ui.Px(18), Ui.Px(10)), ColumnCount = 1 };
+            middle.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            var figures = new RowStyle(SizeType.Absolute, Ui.Px(164));
+            foreach (var h in new[] { new RowStyle(SizeType.AutoSize), figures, new RowStyle(SizeType.Percent, 100), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize) }) middle.RowStyles.Add(h);
+            foreach (var c in new Control[] { top, cards, table, bottom, state }) middle.Controls.Add(c);
+
+            var all = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 3, RowCount = 1 };
+            var panel = new ColumnStyle(SizeType.Absolute, Ui.Px(300));
+            all.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Ui.Px(92))); all.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); all.ColumnStyles.Add(panel);
+            details.Dock = DockStyle.Fill; details.Margin = new Padding(0, Ui.Px(16), Ui.Px(18), Ui.Px(18));
+            all.Controls.Add(side); all.Controls.Add(middle); all.Controls.Add(details);
+            Controls.Add(all);
+            // In a small window the list matters most.
+            Action arrange = () =>
+            {
+                bool wide = ClientSize.Width >= Ui.Px(1240), high = ClientSize.Height >= Ui.Px(600);
+                panel.Width = wide ? Ui.Px(300) : 0; details.Visible = wide;
+                figures.Height = high ? Ui.Px(164) : 0; cards.Visible = high;
+            };
+            arrange(); ClientSizeChanged += (s, e) => arrange();
             Buttons();
             timer.Tick += (s, e) => { Poll(); if (DateTime.UtcNow - asked > TimeSpan.FromHours(4)) CheckReleases(false); };
             Shown += (s, e) =>
@@ -564,29 +626,95 @@ namespace PhotoFrameManager
             if (!IsDisposed) Redraw();
         }
 
-        static readonly Dictionary<Health, Color> Lights = new Dictionary<Health, Color> {
-            { Health.Unreachable, Color.FromArgb(214, 48, 49) }, { Health.Unhealthy, Color.FromArgb(245, 184, 0) }, { Health.Healthy, Color.FromArgb(34, 160, 70) } };
+        void Over(ListViewItem i)
+        {
+            if (i == under) return;
+            var old = under; under = i;
+            if (old != null && old.ListView == list) list.Invalidate(old.Bounds);
+            if (i != null) list.Invalidate(i.Bounds);
+        }
 
-        /// Windows draws every cell itself except the status, which gets a coloured light in front.
+        void DrawHeader(object sender, DrawListViewColumnHeaderEventArgs e)
+        {
+            using (var b = new SolidBrush(Theme.Card)) e.Graphics.FillRectangle(b, e.Bounds);
+            using (var p = new Pen(Theme.Line)) e.Graphics.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
+            var r = e.Bounds; r.X += Ui.Px(8); r.Width -= Ui.Px(8);
+            Theme.Write(e.Graphics, e.Header.Text, Theme.Small, e.ColumnIndex == order.Column ? Theme.Text : Theme.Faint, r, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        }
+
         void DrawCell(object sender, DrawListViewSubItemEventArgs e)
         {
-            if (e.ColumnIndex != StatusColumn) { e.DrawDefault = true; return; }
-            bool strong = e.Item.Selected && list.Focused;
-            using (var b = new SolidBrush(strong ? SystemColors.Highlight : e.Item.Selected ? SystemColors.Control : list.BackColor)) e.Graphics.FillRectangle(b, e.Bounds);
-            int d = Math.Min(Ui.Px(12), e.Bounds.Height - 4), x = e.Bounds.X + Ui.Px(5);
-            Color light;
-            if (Lights.TryGetValue(((Frame)e.Item.Tag).Health, out light))
+            var g = e.Graphics; var f = (Frame)e.Item.Tag;
+            // For the first column Windows reports the whole row.
+            var r = e.Bounds; if (e.ColumnIndex == 0) r.Width = list.Columns[0].Width;
+            using (var b = new SolidBrush(e.Item.Selected ? Theme.Raised : e.Item == under ? Color.FromArgb(37, 46, 75) : Theme.Card)) g.FillRectangle(b, r);
+            if (e.ColumnIndex == 0 && e.Item.Selected) Theme.Fill(g, new RectangleF(r.X, r.Y + Ui.Px(8), Ui.Px(3), r.Height - Ui.Px(16)), Ui.Px(3), Theme.AccentHot);
+            int x = r.X + Ui.Px(8);
+            if (e.ColumnIndex == StatusColumn)
             {
-                var r = new Rectangle(x, e.Bounds.Y + (e.Bounds.Height - d) / 2, d, d);
-                var old = e.Graphics.SmoothingMode;
-                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using (var b = new SolidBrush(light)) e.Graphics.FillEllipse(b, r);
-                using (var p = new Pen(strong ? Color.White : ControlPaint.Dark(light, 0.05f))) e.Graphics.DrawEllipse(p, r);
-                e.Graphics.SmoothingMode = old;
+                int d = Ui.Px(11);
+                Theme.Dot(g, x, r.Y + (r.Height - d) / 2f, d, Theme.Light(f.Health));
+                x += d + Ui.Px(6);
             }
-            int left = x + d + Ui.Px(6);
-            TextRenderer.DrawText(e.Graphics, e.SubItem.Text, list.Font, new Rectangle(left, e.Bounds.Y, Math.Max(0, e.Bounds.Right - left), e.Bounds.Height),
-                strong ? SystemColors.HighlightText : e.Item.ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            if (e.ColumnIndex == 0)
+            {
+                // The name, and after it how the frame hangs.
+                x += Ui.Px(3); // in line with the heading and the other columns
+                var name = Theme.Fit(e.SubItem.Text, Theme.Bold, r.Right - x - Ui.Px(28));
+                TextRenderer.DrawText(g, name, Theme.Bold, new Rectangle(x, r.Y, Math.Max(0, r.Right - x), r.Height), e.Item.ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                Theme.Shape(g, x + Theme.Width(name, Theme.Bold) + Ui.Px(8), r.Y + r.Height / 2, f.Orientation, Theme.Faint);
+                return;
+            }
+            TextRenderer.DrawText(g, e.SubItem.Text, list.Font, new Rectangle(x, r.Y, Math.Max(0, r.Right - x), r.Height), e.Item.ForeColor,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        }
+
+        static double Number(Json j, string k)
+        {
+            double d;
+            return double.TryParse(Util.Str(j, k), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) ? d : double.NaN;
+        }
+
+        static string Ago(double secs) { return secs < 5400 ? Math.Max(1, Math.Round(secs / 60)) + " min" : secs < 172800 ? Math.Round(secs / 3600) + " hours" : Math.Round(secs / 86400) + " days"; }
+
+        /// The figures above the list, and the details beside it.
+        void Overview()
+        {
+            var all = list.Items.Cast<ListViewItem>().Select(i => (Frame)i.Tag).ToList(); int n = all.Count;
+            var on = all.Where(f => f.KeyOk && f.Note == "" && f.Status != null).ToList();
+            online.Show("Online", n == 0 ? "-" : on.Count + " of " + n, n == 0 ? "No frames found yet" : on.Count == n ? "All frames answer" : "Not reachable: " + string.Join(", ", all.Except(on).Select(f => f.Name)), n == 0 ? 0 : (double)on.Count / n, Theme.Good);
+            var bad = all.Where(f => f.Health == Health.Unhealthy).ToList();
+            attention.Show("Needs attention", n == 0 ? "-" : bad.Count.ToString(), n == 0 ? "" : bad.Count == 0 ? "Everything is fine" : string.Join(", ", bad.Select(f => f.Name)), n == 0 ? 0 : (double)bad.Count / n, Theme.Warn);
+            Func<string, string> most = o => { var p = on.Where(f => f.Orientation == o).Select(f => Number(f.Status, "photos")).Where(v => !double.IsNaN(v)).ToList(); return p.Count == 0 ? null : p.Max().ToString("0") + " " + o; };
+            // Frames of one orientation all hold the same photos, so adding them up would count each photo many times.
+            var kinds = new[] { most("landscape"), most("portrait") }.Where(v => v != null).ToList();
+            photos.Show("Photos", kinds.Count == 0 ? "-" : on.GroupBy(f => f.Orientation).Sum(g => g.Max(f => Math.Max(0, double.IsNaN(Number(f.Status, "photos")) ? 0 : Number(f.Status, "photos")))).ToString("0"), string.Join(", ", kinds), -1, Theme.Accent);
+            var disk = Frame.NasOf(on); nas.Show("NAS", disk.Item1, n == 0 ? "" : disk.Item2, disk.Item3, disk.Item1 == "Problem" ? Theme.Warn : Theme.Good);
+            var sel = Selected();
+            heat.Show(on.Where(f => !double.IsNaN(Number(f.Status, "temperature"))).Select(f => new Bars.Bar { Frame = f, Name = f.Name, Value = Number(f.Status, "temperature"), Marked = sel.Contains(f), Hot = Number(f.Status, "temperature") >= 80 }).ToList());
+
+            var rows = new List<string[]>();
+            if (sel.Count != 1)
+            {
+                details.Show(sel.Count == 0 ? "No frame selected" : sel.Count + " frames selected", Health.Unknown, sel.Count == 0 ? n == 0 ? "" : "Click a frame to see its details." : string.Join(", ", sel.Select(f => f.Name)), rows);
+                return;
+            }
+            var one = sel[0]; var st = one.Status;
+            Action<string, string> row = (k, v) => { if (!string.IsNullOrEmpty(v)) rows.Add(new[] { k, v }); };
+            if (st != null && one.Note == "")
+            {
+                row("Now showing", Util.Str(st, "showing"));
+                double t = Number(st, "temperature"), up = Number(st, "uptime_secs"), free = Number(st, "free_mb"), dips = Number(st, "power_dips"), signal = Number(st, "signal");
+                row("Temperature", double.IsNaN(t) ? "" : t.ToString("0") + " °C");
+                row("Power", double.IsNaN(dips) ? "" : dips == 0 ? "Fine since it was switched on" : dips == 1 ? "Dropped once" : "Dropped " + dips + " times");
+                row("Wi-Fi", Util.Str(st, "ssid") + (double.IsNaN(signal) || signal >= 0 ? "" : "  (" + signal + " dBm)"));
+                row("Switched on for", double.IsNaN(up) ? "" : Ago(up));
+                row("Free on the SD card", double.IsNaN(free) ? "" : free >= 1024 ? (free / 1024).ToString("0.0") + " GB" : free + " MB");
+            }
+            row("Address", one.Ip);
+            row("Version", one.Version + (Util.Str(st, "slot") == "" ? "" : ", system " + Util.Str(st, "slot")));
+            row("Last update", Util.Str(st, "last_update"));
+            details.Show(one.Name, one.Health, one.StatusText(), rows, one.Orientation);
         }
 
         void ShowOrder()
@@ -615,16 +743,16 @@ namespace PhotoFrameManager
             foreach (var f in frames.Values)
             {
                 var i = list.Items.Cast<ListViewItem>().FirstOrDefault(x => x.Tag == f);
-                if (i == null) { i = new ListViewItem(new string[8]) { Tag = f }; list.Items.Add(i); }
-                var nas = f.Status == null || !f.Status.ContainsKey("nas_online") || f.Status["nas_online"] == null ? "" : Util.Bool(f.Status, "nas_online") ? "Online" : "Offline";
-                var v = new[] { f.Name, f.Orientation == "" ? "" : char.ToUpper(f.Orientation[0]) + f.Orientation.Substring(1), f.Ip, f.Version, Util.Str(f.Status, "photos"), nas, Util.Str(f.Status, "showing"), f.StatusText() };
+                if (i == null) { i = new ListViewItem(new string[6]) { Tag = f }; list.Items.Add(i); }
+                var v = new[] { f.Name, f.Ip, f.Version, Util.Str(f.Status, "photos"), Util.Str(f.Status, "showing").Split('/').Last(), f.StatusText() };
                 for (int c = 0; c < v.Length; c++) if (i.SubItems[c].Text != v[c]) i.SubItems[c].Text = v[c];
+                if (i.ToolTipText != f.Orientation) { i.ToolTipText = f.Orientation; list.Invalidate(i.Bounds); }
                 if (f.Health != f.Drawn) { f.Drawn = f.Health; list.Invalidate(i.Bounds); }
-                i.ForeColor = !f.KeyOk || (f.Note != "" && f.Busy == null) ? SystemColors.GrayText : SystemColors.WindowText;
+                i.ForeColor = !f.KeyOk || (f.Note != "" && f.Busy == null) ? Theme.Faint : Theme.Text;
             }
             Sort();
             list.EndUpdate();
-            Offers();
+            Offers(); Overview();
         }
 
         /// Run something for each selected frame at the same time and report failures together.
@@ -660,8 +788,10 @@ namespace PhotoFrameManager
             var f = Selected()[0]; var k = key; string text;
             try { text = await Task.Run(() => { using (var c = f.Open(k)) return Convert.ToString(c.Command("log")) + "\n\nPhotos that could not be read:\n" + string.Join("\n", ((object[])c.Command("unreadable")).Select(Convert.ToString)); }); }
             catch (FrameException e) { Ui.Error(this, e.Message); return; }
-            var w = new Form { Text = "Log of " + f.Name, Font = Ui.Font, ClientSize = new Size(Ui.Px(960), Ui.Px(600)), StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false };
-            w.Controls.Add(new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font("Consolas", 9.5f), Text = text.Replace("\n", "\r\n") });
+            var w = new Form { Text = "Log of " + f.Name, Font = Ui.Font, ClientSize = new Size(Ui.Px(960), Ui.Px(600)), StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, ShowIcon = false, Padding = new Padding(Ui.Px(12)) };
+            Theme.TitleBar(w);
+            var box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Theme.Back, ForeColor = Theme.Text, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, Font = new Font("Consolas", 9.5f), Text = text.Replace("\n", "\r\n") };
+            box.Select(0, 0); Theme.Scrollbars(box); w.Controls.Add(box);
             w.Show(this);
         }
 

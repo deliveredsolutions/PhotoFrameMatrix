@@ -9,7 +9,9 @@
 - `manager_update.py IMG GOOD.pfu BROKEN.pfu` - the same updates driven by the manager's C# code (`Cli.cs`). `PF_CLIENT` runs them with the Android app's code instead (`CoreTest.kt`).
 - `windows.sh` - the Windows app's sorting, status lights, forms and updates (with a small stand-in for GitHub), under Mono.
 - `../android/test/run.sh` - the Android app against ten live frames (root, needs Samba). `CoreTest` checks protocol and rules, `UiTest` drives every
-  screen on small stand-ins for the Android classes (`test/fake`), with rough pictures in `/tmp/ui-*.png`. It does not replace a real phone.
+  screen on small stand-ins for the Android classes (`test/fake`).
+- `../android/test/screens.py` - the real app on an Android emulator, with pictures of its screens. GitHub runs it for pull requests; the pictures are in the
+  `android-pictures` file of the run. It does not replace a real phone.
   `NasTest` sends photos to a real Samba server (`nas.sh`), also when that is killed half-way.
 
 The QEMU tests need Samba, `qemu-system-arm`, Python packages `cryptography`, `pillow`, `pillow-heif`, and a folder named in

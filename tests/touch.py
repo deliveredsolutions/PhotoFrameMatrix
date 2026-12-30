@@ -9,6 +9,19 @@ bad = 0
 def check(w, ok, x=""):
     global bad; print("PASS" if ok else "FAIL", w, x); bad += not ok
 def seen(i): return [] if not os.path.exists(f"{W}/f{i}/trace0") else [(float(l.split()[0]), l.split()[2]) for l in open(f"{W}/f{i}/trace0") if l.split()[1] == "on"]
+# A photo that another frame shows at that moment, or is about to show, is left out on purpose. Whether that was so is judged
+# at the end, from what the other frames noted down.
+late = []
+def expect(w, i, photo, x=""):
+    now = seen(i)[-1][1]
+    if now == photo: check(w, True, x)
+    else: late.append((w, i, photo, now, time.time()))
+def elsewhere(i, photo, t):
+    for j in range(3):
+        s = seen(j)
+        for k, (on, p) in enumerate(s):
+            if j != i and p == photo and on < t + 10 and (k + 1 == len(s) or s[k + 1][0] > t - 3): return True
+    return False
 def swipes(i, back):
     # Landscape: f0 as is, f2 upside down. f1 hangs upright: its picture is turned clockwise, so "right" is down the panel.
     if i == 0: swipe(i, not back)
@@ -19,15 +32,16 @@ for i in range(3):
     n = len(seen(i))
     while len(seen(i)) == n: time.sleep(.05)
     a = seen(i); t = time.time(); swipes(i, True); time.sleep(.6); b = seen(i)
-    check(f"f{i} back shows the previous photo", len(b) == len(a) + 1 and b[-1][1] == a[-2][1], f"{(b[-1][0] - t) * 1000 - 300:.0f} ms after the finger left")
-    swipes(i, True); time.sleep(.6); c = seen(i); check(f"f{i} back again goes further", c[-1][1] == a[-3][1])
-    swipes(i, False); time.sleep(.6); d = seen(i); check(f"f{i} forward retraces", d[-1][1] == a[-2][1])
-    swipes(i, False); time.sleep(.6); check(f"f{i} and again", seen(i)[-1][1] == a[-1][1])
+    check(f"f{i} back shows another photo", len(b) == len(a) + 1); expect(f"f{i} back shows the previous photo", i, a[-2][1], f"{(b[-1][0] - t) * 1000 - 300:.0f} ms after the finger left")
+    swipes(i, True); time.sleep(.6); expect(f"f{i} back again goes further", i, a[-3][1])
+    swipes(i, False); time.sleep(.6); expect(f"f{i} forward retraces", i, a[-2][1])
+    swipes(i, False); time.sleep(.6); expect(f"f{i} and again", i, a[-1][1])
     k = len(seen(i)); swipes(i, False); time.sleep(.8); e = seen(i); check(f"f{i} next beyond the end is a new photo", len(e) == k + 1 and e[-1][1] not in [x[1] for x in a[-3:]])
     tap(i); time.sleep(20); check(f"f{i} tap pauses", len(seen(i)) == k + 1)
     tap(i); time.sleep(10); check(f"f{i} tap carries on", len(seen(i)) >= k + 2)
     tap(i); time.sleep(1); swipes(i, False); time.sleep(12); check(f"f{i} a swipe ends the pause", len(seen(i)) >= k + 4)
     k = len(seen(i)); touch(i, [(640, 100), (640, 400), (645, 700)] if i != 1 else [(200, 400), (600, 405), (1000, 400)]); time.sleep(.6); check(f"f{i} up or down does nothing", len(seen(i)) - k <= 1)
+for w, i, photo, now, t in late: check(w, elsewhere(i, photo, t), f"{photo} was on another frame, {now} came instead" if elsewhere(i, photo, t) else f"{now} instead of {photo}")
 # Swipe back until nothing changes any more. That is the first photo, unless another frame shows it right now: then it is
 # left out, and the next one is as far as it goes. A photo that another frame is only about to show is left out as well, hence
 # the second and third try.
