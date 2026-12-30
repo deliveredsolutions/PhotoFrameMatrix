@@ -146,6 +146,10 @@ The Android app is built separately, with Ubuntu's packages `aapt apksigner zipa
 
 Raise the build number each time and sign with the same key. Android refuses an update signed with another key; the app would have to be removed first.
 
+## Licence
+
+[MIT](LICENSE), except for the third-party material below.
+
 ## Third-party material in this repository
 
 - `frame/assets/DejaVuSans.ttf`: DejaVu fonts, licence in `frame/assets/DejaVuSans-LICENSE.txt`.
