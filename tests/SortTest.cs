@@ -33,5 +33,5 @@ static class SortTest {
     fr["b"].Status["panel_problem"] = "The panel does not answer. Check its power and the DSI ribbon cable"; fr["b"].Status["sync"] = "57 photos, 0 new"; a1["sync"] = "250 photos, 0 new"; fr["c"].Status["sync"] = "NAS 10.10.1.254 is offline"; redraw();
     click(5);
     Is("remembered", Store.Load().SortColumn + "", "5");
-    if (a.Length > 0) { click(4); System.Threading.Thread.Sleep(300); Application.DoEvents(); System.Diagnostics.Process.Start("import", "-window root " + a[0]).WaitForExit(); }
+    if (a.Length > 0) { click(4); System.Threading.Thread.Sleep(300); Application.DoEvents(); try { System.Diagnostics.Process.Start("import", "-window root " + a[0]).WaitForExit(); } catch (System.ComponentModel.Win32Exception) { Console.WriteLine("(no picture: ImageMagick is not installed)"); } }
     Environment.Exit(bad); return bad; } }

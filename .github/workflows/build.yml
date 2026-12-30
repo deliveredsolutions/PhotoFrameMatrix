@@ -117,5 +117,18 @@ jobs:
         run: |
           python3 os/build-image.py --version "$VERSION" --dl /tmp/dl --app frame/target/aarch64-unknown-linux-gnu/release/photoframe --out out
           rm -f out/*.img; cp /tmp/dl/SOURCES.txt out/; ls -la out
+      - name: Check
+        run: |
+          cat out/SOURCES.txt
+          # The update file must unpack to exactly what its header promises, with the kernel, the firmware and this version in it.
+          python3 - out/*.pfu <<'X'
+          import gzip, hashlib, json, os, struct, sys
+          b = open(sys.argv[1], "rb").read(); n = struct.unpack(">I", b[8:12])[0]; h = json.loads(b[12:12 + n]); raw = gzip.decompress(b[12 + n:])
+          assert b[:8] == b"PFUPDATE" and h["version"] == os.environ["VERSION"] and len(raw) == h["raw_size"] and hashlib.sha256(raw).hexdigest() == h["raw_sha256"]
+          open("/tmp/slot", "wb").write(raw); print(h)
+          X
+          for f in kernel8.img initramfs8 start4.elf fixup4.dat bcm2711-rpi-4-b.dtb config.txt cmdline.txt panel.txt overlays/vc4-kms-dsi-waveshare-panel.dtbo; do mtype -i /tmp/slot "::/$f" | wc -c | grep -vx 0 > /dev/null || { echo "missing: $f"; exit 1; }; done
+          mtype -i /tmp/slot ::/kernel8.img | sha256sum; mtype -i /tmp/slot ::/version.txt
+          mtype -i /tmp/slot ::/initramfs8 | zstdcat | cpio -t --quiet | grep -E 'goodix_ts.ko|panel-waveshare-dsi.ko|brcmfmac.ko|wpa_supplicant$|photoframe$'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: frame-system, path: out/, if-no-files-found: error, compression-level: 0 }
