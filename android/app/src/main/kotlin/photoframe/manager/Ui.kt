@@ -31,7 +31,7 @@ fun Context.label(text: String, size: Float = 14f, bold: Boolean = false, faint:
     this.text = text
     textSize = size
     if (bold) setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
-    if (faint) setTextColor(Look.FAINT)
+    setTextColor(if (faint) Look.FAINT else Look.TEXT)
 }
 
 fun circle(color: Int) = GradientDrawable().apply {
@@ -77,7 +77,7 @@ class FieldsView(private val activity: Activity, initial: Map<String, String?>) 
 
     init {
         for (f in Fields.all.filter { it.key in initial }) {
-            f.head?.let { view.addView(activity.label(it, 16f, bold = true).apply { setPadding(0, activity.dp(24), 0, 0) }) }
+            f.head?.let { view.addView(activity.label(it, 16f, bold = true).apply { setPadding(0, activity.dp(if (read.isEmpty()) 0 else 24), 0, 0) }) }
             view.addView(activity.label(f.label, faint = true).apply { setPadding(0, activity.dp(12), 0, activity.dp(5)) })
             if (f.choices != null) addChoice(f, f.choices, initial[f.key]) else addText(f, initial[f.key])
         }

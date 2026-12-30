@@ -39,10 +39,12 @@ def swipe(i, left): a, b = ((1000, 400), (300, 410)); touch(i, [a, (650, 405), b
 def tap(i): touch(i, [(640, 400)])
 
 procs, runs = {}, []   # runs: (frame, trace file, killed_at)
-def start(i):
+# Every frame has its own /sys, so it can be given a temperature to report.
+HOT = 't=/sys/class/thermal; mount -t tmpfs none $t && mkdir $t/thermal_zone0 && echo ${0}000 > $t/thermal_zone0/temp; exec "$@"'
+def start(i, temp=None):
     d = f"{W}/f{i}"; k = sum(r[0] == i for r in runs); tr = f"{d}/trace{k}"
     env = dict(os.environ, PF_DATA=d + "/data", PF_ID=f"serial{i:04}", PF_HEADLESS="320x200" if i < 6 else "200x320", PF_TRACE=tr, PF_INPUT=d + "/input", PF_TEST_LOSS=W + "/loss")
-    procs[i] = subprocess.Popen(["ip", "netns", "exec", f"f{i}", BIN], env=env, stderr=open(f"{d}/log{k}", "w"))
+    procs[i] = subprocess.Popen(["ip", "netns", "exec", f"f{i}"] + ([] if temp is None else ["sh", "-c", HOT, str(temp)]) + [BIN], env=env, stderr=open(f"{d}/log{k}", "w"))
     runs.append([i, tr, None])
 def kill(i):
     procs[i].kill(); procs[i].wait()

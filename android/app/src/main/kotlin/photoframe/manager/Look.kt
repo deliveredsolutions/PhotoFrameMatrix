@@ -50,7 +50,7 @@ private fun Context.line(vararg v: View) = LinearLayout(this).apply { setBaselin
 class Overview(private val c: Context, private val open: (Frame) -> Unit) {
     private inner class Figure(caption: String) {
         val big = c.label("", 24f, bold = true)
-        val note = c.label("", 12f, faint = true).apply { setMaxLines(2); ellipsize = TextUtils.TruncateAt.END }
+        val note = c.label("", 12f, faint = true).apply { setMaxLines(3); ellipsize = TextUtils.TruncateAt.END }
         val card = c.column(12).apply { background = c.round(Look.CARD); addView(c.label(caption, 12f, faint = true)); addView(big); addView(note) }
         fun show(b: String, n: String, colour: Int = Look.TEXT) { big.text = b; note.text = n; big.setTextColor(colour) }
     }
