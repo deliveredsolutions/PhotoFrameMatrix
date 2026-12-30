@@ -12,7 +12,7 @@ import argparse, glob, gzip, hashlib, io, json, os, re, shutil, stat, struct, su
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--version", required=True)
-ap.add_argument("--dl", default="/home/claude/dl", help="folder filled by fetch.sh")
+ap.add_argument("--dl", required=True, help="folder filled by fetch.sh")
 ap.add_argument("--app", required=True, help="aarch64 build of the frame app")
 ap.add_argument("--out", required=True)
 ap.add_argument("--work", default="/tmp/pf-image")

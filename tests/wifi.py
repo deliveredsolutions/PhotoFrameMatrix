@@ -3,7 +3,7 @@ falls back, then moves to a second network. Access points live in a network name
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vm import *; from first_boot import SETUP; import vm as V
 A = W + "/ap"; shutil.rmtree(A, ignore_errors=True); os.makedirs(A + "/sbin")
-shutil.copy("/home/claude/dl/aproot/usr/sbin/hostapd", A + "/sbin/hostapd")
+shutil.copy(os.environ.get("PF_HOSTAPD", "/usr/sbin/hostapd"), A + "/sbin/hostapd")
 open(A + "/test-init", "w").write("""#!/bin/sh
 # Runs before the real init: a radio for the frame, two radios for the access points.
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t tmpfs tmpfs /tmp

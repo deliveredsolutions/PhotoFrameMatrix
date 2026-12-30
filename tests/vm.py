@@ -3,7 +3,7 @@ its part: it reads autoboot.txt, honours the one-shot 'tryboot' flag, and starts
 of the chosen partition. Only the kernel differs (a generic one with emulator drivers)."""
 import hashlib, hmac, json, os, re, shutil, socket, struct, subprocess, time
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-QK = os.environ.get("PF_QEMU_KERNEL", "/home/claude/dl/qk"); W = "/tmp/pfvm"; MB = 1 << 20
+QK = os.environ.get("PF_QEMU_KERNEL", os.path.expanduser("~/pf-qemu")); W = "/tmp/pfvm"; MB = 1 << 20
 KEY = hashlib.pbkdf2_hmac("sha256", b"test fleet", b"photo-frame-fleet-v1", 200000)
 OFF = {1: 4, 2: 260, 3: 516}
 

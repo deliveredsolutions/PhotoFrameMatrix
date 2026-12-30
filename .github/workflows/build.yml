@@ -1,0 +1,121 @@
+# Builds and tests everything. Runs for every change, and as the first half of a release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Version for the finished files, such as 1.2.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || format('0.0.{0}', github.run_number) }}
+  DEBIAN_FRONTEND: noninteractive
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  frame:
+    name: Frame program
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # The simulation makes ten virtual network cards, which needs a privileged container.
+    container: { image: "ubuntu:24.04", options: --privileged }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - name: Tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates rustc-1.91 cargo-1.91 gcc libc6-dev python3-pil iproute2 procps libheif1 libheif-plugin-libde265
+          echo /usr/lib/rust-1.91/bin >> "$GITHUB_PATH"
+      - name: Unit tests
+        run: cd frame && cargo test --locked
+      - name: Build for this machine
+        run: cd frame && cargo build --locked --release && mkdir -p ../tests/bin && cp target/release/photoframe ../tests/bin/
+      - name: Ten frames, no photo twice
+        run: python3 tests/sim.py 200
+      - name: Touch
+        run: python3 tests/touch.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: test-frame, path: tests/bin/photoframe, retention-days: 1 }
+
+  windows:
+    name: Windows app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: { image: "ubuntu:24.04" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - name: Tools
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates dotnet-sdk-8.0 mono-devel xvfb xauth fonts-dejavu-core
+      - name: Tests
+        run: tests/windows.sh
+      - name: Build
+        run: mkdir out && manager/build.sh "$PWD/out/PhotoFrameManager.exe"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: windows-app, path: out/, if-no-files-found: error }
+
+  android:
+    name: Android app
+    needs: frame
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: { image: "ubuntu:24.04", options: --privileged }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - name: Tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl unzip zip aapt apksigner zipalign dalvik-exchange libandroid-23-java libandroid-json-java \
+            openjdk-17-jdk-headless python3-pil python3-cryptography samba samba-common-bin iproute2 procps fontconfig fonts-dejavu-core libheif1
+          android/fetch-kotlin.sh /opt
+          echo KOTLINC=/opt/kotlinc >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: test-frame, path: tests/bin }
+      - name: Tests against ten frames and a Samba server
+        run: chmod +x tests/bin/photoframe && android/test/run.sh
+      # Signed with a key that is thrown away. The release signs it again with the real one.
+      - name: Build
+        run: |
+          mkdir out; openssl rand -hex 16 > /tmp/pw 2>/dev/null || head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > /tmp/pw
+          keytool -genkeypair -keystore /tmp/test.p12 -storetype PKCS12 -storepass:file /tmp/pw -alias test -dname CN=test -keyalg RSA -keysize 2048 -validity 30
+          IFS=. read -r a b c <<< "${VERSION%%-*}"
+          android/build.sh "$PWD/out/PhotoFrames-test-signed.apk" "$VERSION" $((a * 10000 + b * 100 + c)) /tmp/test.p12 /tmp/pw /opt/kotlinc
+          rm -f out/*.idsig
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: android-app, path: out/, if-no-files-found: error }
+
+  image:
+    name: SD card image and update file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container: { image: "ubuntu:24.04" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - name: Kernel, firmware and packages
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends ca-certificates git python3
+          os/fetch.sh /tmp/dl
+          echo /usr/lib/rust-1.91/bin >> "$GITHUB_PATH"
+      - name: Frame program for the Pi
+        run: cd frame && cargo build --locked --release --target aarch64-unknown-linux-gnu
+      - name: Build
+        run: |
+          python3 os/build-image.py --version "$VERSION" --dl /tmp/dl --app frame/target/aarch64-unknown-linux-gnu/release/photoframe --out out
+          rm -f out/*.img; cp /tmp/dl/SOURCES.txt out/; ls -la out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: frame-system, path: out/, if-no-files-found: error, compression-level: 0 }

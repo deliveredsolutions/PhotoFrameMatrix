@@ -6,7 +6,8 @@
 - `lifecycle.py IMG GOOD.pfu BROKEN.pfu` - the real image in QEMU: first boot, NAS on/off, power cuts, updates, rollback.
 - `wifi.py IMG` - joining WPA2, falling back, moving networks, with simulated radios.
 - `manager_update.py IMG GOOD.pfu BROKEN.pfu` - the same updates driven by the manager's C# code (`Cli.cs`). `PF_CLIENT` runs them with the Android app's code instead (`CoreTest.kt`).
-- `../android/test/run.sh GOOD.pfu` - the Android app against ten live frames (root, needs Samba). `CoreTest` checks protocol and rules, `UiTest` drives every
+- `windows.sh` - the Windows app's sorting, status lights and forms, under Mono.
+- `../android/test/run.sh` - the Android app against ten live frames (root, needs Samba). `CoreTest` checks protocol and rules, `UiTest` drives every
   screen on small stand-ins for the Android classes (`test/fake`), with rough pictures in `/tmp/ui-*.png`. It does not replace a real phone.
   `NasTest` sends photos to a real Samba server (`nas.sh`), also when that is killed half-way.
 

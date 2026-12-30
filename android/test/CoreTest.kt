@@ -43,7 +43,7 @@ fun main(a: Array<String>) = Thread {
     fails("not a number", "whole numbers") { Fields.toJson(mapOf("refresh_min" to "")) }
     fails("Wi-Fi password", "8 to 63") { Fields.cardFile(Fields.cardDefaults + mapOf("wifi.ssid" to "a", "wifi.password" to "short"), ByteArray(32)) }
     fails("wrong file", "not a photo frame update") { UpdateFile.version(ByteArray(100)) }
-    java.io.File("/home/claude/out/photoframe-1.0.2.pfu").takeIf { it.exists() }?.let { same("update file", UpdateFile.version(it.readBytes()), "1.0.2") }
+    a.getOrNull(1)?.let { same("update file", UpdateFile.version(java.io.File(it).readBytes()), "1.0.2") }
     if (a.isNotEmpty()) {
         val key = Crypto.fleetKey(a[0])
         val found = Search.run(key, Search.expand(a.getOrElse(1) { "" }))

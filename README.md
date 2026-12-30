@@ -140,11 +140,28 @@ On Ubuntu 24.04:
 
 `frame/` is the frame program, `manager/` the Windows app, `android/` the Android app, `os/` the system image, `tests/` the ten-frame simulation and the emulator tests.
 
-The Android app is built separately, with Ubuntu's packages `aapt apksigner zipalign dalvik-exchange libandroid-23-java openjdk-17-jdk-headless` and the Kotlin **1.9** compiler from github.com/JetBrains/kotlin:
+The Android app is built separately, with Ubuntu's packages `aapt apksigner zipalign dalvik-exchange libandroid-23-java openjdk-17-jdk-headless zip`:
 
-    android/build.sh PhotoFrames.apk 1.3 4 photo-frames.p12 password.txt ~/kotlinc    # version, build number, signing key
+    android/fetch-kotlin.sh ~                                                  # Kotlin 1.9 compiler
+    android/build.sh PhotoFrames.apk 1.3 10300 photo-frames.p12 password.txt   # version, build number, signing key
 
 Raise the build number each time and sign with the same key. Android refuses an update signed with another key; the app would have to be removed first.
+
+### On GitHub
+
+**Build** runs for every change to `main` and every pull request. It compiles everything and runs the tests, including ten simulated frames. The finished files are at the bottom of each run's page. The Android app there is signed with a throwaway key and does not install over a released one.
+
+**Release** makes a version for everyday use:
+
+1. *Actions > Release > Run workflow*, enter a version such as `1.2.0`. All parts get this version.
+2. After about 20 minutes a **draft** appears under *Releases*. Try the `.pfu` on one frame.
+3. Publish the draft, or delete it.
+
+It needs two repository secrets, under *Settings > Secrets and variables > Actions*: `ANDROID_KEYSTORE_BASE64` (the `.p12` signing key as base64) and `ANDROID_KEYSTORE_PASSWORD`. In PowerShell this puts the first one on the clipboard:
+
+    [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\photo-frames.p12")) | Set-Clipboard
+
+The kernel and firmware are pinned in `os/fetch.sh`. Ubuntu's packages are always the latest, so a new release also brings their security fixes. The tests that start the real image in an emulator (`tests/README.md`) do not run on GitHub.
 
 ## Licence
 

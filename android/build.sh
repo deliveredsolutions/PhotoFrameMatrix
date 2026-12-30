@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds the Android app without Android Studio, from tools Ubuntu packages plus the Kotlin compiler.
-# Usage: build.sh OUT.apk VERSION_NAME VERSION_CODE KEYSTORE KEYSTORE_PASSWORD_FILE [KOTLINC_FOLDER]
+# Usage: build.sh OUT.apk VERSION_NAME VERSION_CODE KEYSTORE KEYSTORE_PASSWORD_FILE [KOTLINC_FOLDER]   (fetch-kotlin.sh gets that folder)
 set -e
-cd "$(dirname "$0")"; OUT=$1 NAME=$2 CODE=$3 KS=$4 PW=$5 KT=${6:-/home/claude/dl/kt19/kotlinc}
+cd "$(dirname "$0")"; OUT=$1 NAME=$2 CODE=$3 KS=$4 PW=$5 KT=${6:-${KOTLINC:-$HOME/kotlinc}}
 SDK=/usr/lib/android-sdk/platforms/android-23/android.jar; SRC=app/src/main; W=build; rm -rf $W; mkdir -p $W
 export JAVA_HOME=${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}
 # Classes instead of invokedynamic: Android has no LambdaMetafactory and the packaged dx does not translate it.

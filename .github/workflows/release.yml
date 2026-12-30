@@ -1,0 +1,78 @@
+# Makes a release: builds and tests everything, signs the Android app, and prepares a DRAFT release for you to check and publish.
+# Start it under Actions > Release > Run workflow, or by pushing a tag such as v1.2.0.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, such as 1.2.0
+        required: true
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  check:
+    name: Check version and signing key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        env:
+          ASKED: ${{ inputs.version || github.ref_name }}
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          v=${ASKED#v}
+          [[ $v =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9A-Za-z.]+)?$ ]] || { echo "::error::'$ASKED' is not a version such as 1.2.0"; exit 1; }
+          [ -n "$KEY" ] && [ -n "$PASSWORD" ] || { echo "::error::Add the secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD first, see README, 'Releases'"; exit 1; }
+          if gh release view "v$v" > /dev/null 2>&1; then echo "::error::Release v$v exists already"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+
+  publish:
+    name: Sign and draft the release
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: windows-app, path: release }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: frame-system, path: release }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: android-app, path: apk }
+      - name: Sign the Android app
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: android/sign.sh apk/PhotoFrames-test-signed.apk release/PhotoFrames.apk
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd release && sha256sum * > /tmp/SHA256SUMS.txt && mv /tmp/SHA256SUMS.txt . && ls -la)
+          pre=(); [[ $VERSION == *-* ]] && pre=(--prerelease)
+          gh release create "v$VERSION" release/* --draft "${pre[@]}" --target "$GITHUB_SHA" --title "Photo frames $VERSION" \
+            --notes-file .github/release-notes.md --generate-notes
+          echo "Draft ready: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases" >> "$GITHUB_STEP_SUMMARY"
