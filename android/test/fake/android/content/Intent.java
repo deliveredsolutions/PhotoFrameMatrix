@@ -1,0 +1,5 @@
+package android.content;
+import java.util.*; import java.io.*; import android.content.*; import android.view.*; import android.widget.*; import android.app.*; import android.os.*;
+
+public class Intent { public String action,type; public Map<String,Object> x=new HashMap<>(); public android.net.Uri data; public ClipData clip; public int flags; public Intent(){} public Intent(String a){action=a;} public Intent addCategory(String c){return this;} public static Intent createChooser(Intent i,CharSequence t){Intent r=new Intent("chooser");r.x.put("i",i);return r;} public android.net.Uri getData(){return data;} public Intent putExtra(String k,String v){x.put(k,v);return this;} public Intent putExtra(String k,boolean v){x.put(k,v);return this;} public Intent setType(String t){type=t;return this;}
+ public String getAction(){return action;} public int getFlags(){return flags;} public ClipData getClipData(){return clip;} public <T extends android.os.Parcelable> T getParcelableExtra(String k){return (T)x.get(k);} public <T extends android.os.Parcelable> ArrayList<T> getParcelableArrayListExtra(String k){return (ArrayList<T>)x.get(k);} }

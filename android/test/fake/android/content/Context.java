@@ -1,0 +1,6 @@
+package android.content;
+import java.util.*; import java.io.*; import android.content.*; import android.view.*; import android.widget.*; import android.app.*; import android.os.*;
+
+public abstract class Context { static final android.content.res.Resources R=new android.content.res.Resources(); public static final Map<String,String> PREFS=new java.util.concurrent.ConcurrentHashMap<>(); public static final ContentResolver CR=new ContentResolver(); PowerManager pm=new PowerManager();
+ public android.content.res.Resources getResources(){return R;} public ContentResolver getContentResolver(){return CR;} public Context getApplicationContext(){return this;} public Object getSystemService(String n){return n.equals("jobscheduler")?JOBS:pm;} public static final android.app.job.JobScheduler JOBS=new android.app.job.JobScheduler(); public File getFilesDir(){File f=new File("/tmp/ui-files");f.mkdirs();return f;}
+ public SharedPreferences getSharedPreferences(String n,int m){ return new SharedPreferences(){ public String getString(String k,String d){return PREFS.getOrDefault(k,d);} public Editor edit(){ return new Editor(){ public Editor putString(String k,String v){PREFS.put(k,v);return this;} public void apply(){} }; } }; } }

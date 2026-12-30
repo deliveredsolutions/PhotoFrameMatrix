@@ -1,0 +1,19 @@
+# Raspberry Pi 4 photo frame. The same file is used in both system slots.
+arm_64bit=1
+kernel=kernel8.img
+initramfs initramfs8 followkernel
+disable_splash=1
+boot_delay=0
+camera_auto_detect=0
+display_auto_detect=0
+max_framebuffers=2
+# If the system has not taken over the hardware watchdog after this many seconds, reset.
+kernel_watchdog_timeout=120
+# noaudio: the graphics driver otherwise waits for a sound driver, and with these DSI panels
+# it does not try again if that is late.
+dtoverlay=vc4-kms-v3d,cma-128,noaudio
+dtoverlay=disable-bt
+# The panel can be wired to the header pins instead of the ribbon; the app looks there too.
+dtparam=i2c_arm=on
+# Written by the frame app according to the panel type chosen in the manager.
+include panel.txt

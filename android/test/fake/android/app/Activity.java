@@ -1,0 +1,6 @@
+package android.app;
+import java.util.*; import java.io.*; import android.content.*; import android.view.*; import android.widget.*; import android.app.*; import android.os.*;
+
+public class Activity extends Context { public View content; public Window w=new Window(); public boolean finished,created; public final List<Intent> started=new ArrayList<>(); public static final int RESULT_OK=-1;
+ public Intent in=new Intent("android.intent.action.MAIN"); public Intent getIntent(){return in;} public void setIntent(Intent i){in=i;} protected void onNewIntent(Intent i){} protected void onCreate(Bundle b){created=true;} protected void onStart(){} protected void onStop(){} protected void onSaveInstanceState(Bundle b){} public void onBackPressed(){finish();} public void finish(){finished=true;} public boolean isFinishing(){return finished;} public Window getWindow(){return w;} public void setContentView(View v){Handler.main();content=v;}
+ public boolean onCreateOptionsMenu(Menu m){return true;} public boolean onOptionsItemSelected(MenuItem i){return false;} public void startActivity(Intent i){started.add(i);} public void startActivityForResult(Intent i,int r){i.x.put("request",r);started.add(i);} protected void onActivityResult(int r,int c,Intent d){} }

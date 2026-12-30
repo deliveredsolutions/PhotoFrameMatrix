@@ -1,0 +1,1 @@
+console=tty3 console=serial0,115200 quiet loglevel=3 logo.nologo vt.global_cursor_default=0 panic=10 oops=panic cfg80211.ieee80211_regdom=GB

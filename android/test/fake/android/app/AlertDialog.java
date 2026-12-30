@@ -1,0 +1,8 @@
+package android.app;
+import java.util.*; import java.io.*; import android.content.*; import android.view.*; import android.widget.*; import android.app.*; import android.os.*;
+
+public class AlertDialog extends Dialog { public CharSequence title="",message=""; public View view; public CharSequence[] items; public OnClickListener itemsL; public Button[] b=new Button[3]; public CharSequence[] bt=new CharSequence[3]; OnClickListener[] bl=new OnClickListener[3]; Context c;
+ public void show(){Handler.main(); if(open.contains(this)) return; for(int i=0;i<3;i++) if(bt[i]!=null){ final int k=i; b[i]=new Button(c); b[i].setText(bt[i]); b[i].setOnClickListener(v->{ dismiss(); if(bl[k]!=null) bl[k].onClick(this,-1-k); }); } open.add(this); }
+ public void dismiss(){ if(open.remove(this)&&dl!=null) Handler.later(()->dl.onDismiss(this)); } public Button getButton(int w){return b[-1-w];}
+ public static class Builder { AlertDialog d=new AlertDialog(); public Builder(Context c){d.c=c;} public AlertDialog create(){return d;} public AlertDialog show(){d.show();return d;} public Builder setCancelable(boolean b){return this;} public Builder setTitle(CharSequence t){d.title=t;return this;} public Builder setMessage(CharSequence t){d.message=t;return this;} public Builder setView(View v){d.view=v;return this;}
+  public Builder setItems(CharSequence[] i,OnClickListener l){d.items=i;d.itemsL=l;return this;} public Builder setPositiveButton(CharSequence t,OnClickListener l){d.bt[0]=t;d.bl[0]=l;return this;} public Builder setNegativeButton(CharSequence t,OnClickListener l){d.bt[1]=t;d.bl[1]=l;return this;} public Builder setNeutralButton(CharSequence t,OnClickListener l){d.bt[2]=t;d.bl[2]=l;return this;} } }

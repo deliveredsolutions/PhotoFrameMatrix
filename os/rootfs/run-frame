@@ -1,0 +1,7 @@
+#!/bin/sh
+# Started by init, and started again whenever the app ends.
+. /run/env
+export PF_DISK PF_NET=1 PF_DATA=/data
+[ -f /run/frame.log ] && mv /run/frame.log /run/frame-previous.log
+/usr/bin/photoframe 2>&1 | tee /run/frame.log
+sleep 2

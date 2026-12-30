@@ -1,0 +1,57 @@
+#!/bin/sh
+# Early boot: devices, drivers, data partition. Must finish well within the 120 s watchdog.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+[ -c /dev/null ] || mount -t devtmpfs dev /dev
+mount -t tmpfs -o mode=755 tmpfs /run
+arg() { for w in $(cat /proc/cmdline); do case "$w" in "$1="*) echo "${w#*=}"; return;; esac; done; }
+
+# An update that cannot even start the app must not strand the frame.
+tryboot=$(arg pf.tryboot)
+[ -z "$tryboot" ] && [ -f /proc/device-tree/chosen/bootloader/tryboot ] &&
+  tryboot=$(od -An -tu1 /proc/device-tree/chosen/bootloader/tryboot | awk '{print $NF}')
+if [ "${tryboot:-0}" != 0 ]; then
+  ( sleep "$(arg pf.guard || true)" 2>/dev/null || sleep 420
+    [ -e /run/committed ] || { echo "REBOOT update was never confirmed" >/dev/console; sync; reboot -f; } ) &
+fi
+
+# Drivers: a daemon loads what appears later, then everything already present is announced.
+modprobe -q snd-soc-hdmi-codec   # busybox ignores that vc4 wants this one first
+mdev -d
+mdev -s
+for i in 1 2; do
+  find /sys/devices /sys/bus/*/devices/*/ -maxdepth 12 -name modalias -exec cat {} + 2>/dev/null | sort -u | xargs modprobe -b -q -a 2>/dev/null
+done
+
+modprobe -q i2c-dev   # lets the app check whether the panel answers
+
+disk=$(arg pf.disk); disk=${disk:-mmcblk0}
+i=0; while [ ! -b "/dev/$disk" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+case "$disk" in *[0-9]) p=p;; *) p=;; esac
+data="/dev/$disk${p}4"
+echo "PF_DISK=/dev/$disk" > /run/env
+
+# Creating or repairing the partition can take a while on a slow card; feed the watchdog.
+watchdog -T 15 -t 4 /dev/watchdog 2>/dev/null
+
+if [ ! -b "$data" ]; then
+  echo "first start: creating the photo partition"
+  # Everything behind the last system partition. (The start is needed: there is also a small
+  # gap in front of the first one.)
+  b=/sys/class/block/${disk}${p}3; start=$(( $(cat $b/start) + $(cat $b/size) ))
+  echo "start=$start, size=+, type=83" | sfdisk -q --no-reread -W never --append "/dev/$disk"
+  blockdev --rereadpt "/dev/$disk"; mdev -s
+  i=0; while [ ! -b "$data" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+fi
+format() { mkfs.ext4 -q -F -m 1 -L framedata -E nodiscard,lazy_itable_init=1,lazy_journal_init=1 "$data"; }
+try() { mount -t ext4 -o noatime,errors=remount-ro "$data" /data; }
+# Exit code 8 or more: no usable filesystem at all, e.g. power was cut while creating it.
+e2fsck -p "$data" >/dev/null 2>&1; r=$?
+if [ $r -ge 8 ]; then format; elif [ $r -ge 4 ]; then e2fsck -y "$data" >/dev/null 2>&1; fi
+# The cache can always be copied again and the settings have a backup, so a partition
+# beyond repair is simply recreated. If the card is dead, run from RAM.
+try || { echo "photo partition unusable, recreating it"; format; try; } || mount -t tmpfs tmpfs /data
+killall watchdog 2>/dev/null   # the app takes over
+ip link set lo up
+echo "system $(cat /etc/version) ready, up $(cut -d' ' -f1 /proc/uptime) s"

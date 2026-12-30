@@ -1,0 +1,37 @@
+// The frame list in the real main window: orders by every column and keeps the selection. Needs a display.
+using System; using System.Collections.Generic; using System.Linq; using System.Reflection; using System.Windows.Forms; using PhotoFrameManager;
+static class SortTest {
+  const BindingFlags F = BindingFlags.NonPublic | BindingFlags.Instance;
+  static int bad;
+  static void Is(string what, string got, string want) { Console.WriteLine((got == want ? "PASS " : "FAIL ") + what + ": " + got); if (got != want) bad++; }
+  [STAThread] static int Main(string[] a) {
+    var m = new MainForm(); Func<string, object> g = n => typeof(MainForm).GetField(n, F).GetValue(m);
+    ((Store)g("store")).FleetPassword = "abcdefgh"; m.Show(); Application.DoEvents(); ((Timer)g("timer")).Stop();
+    var fr = (Dictionary<string, Frame>)g("frames"); var list = (ListView)g("list"); fr.Clear(); list.Items.Clear();
+    Action<string, string, string, string, object> add = (id, name, ip, ver, photos) => fr[id] = new Frame { Id = id, Name = name, Ip = ip, Port = 1, Version = ver, KeyOk = true, Orientation = id == "c" ? "portrait" : "landscape",
+      Note = photos == null ? "off" : "", Status = photos == null ? null : new Dictionary<string, object> { { "photos", photos }, { "nas_online", id != "b" }, { "showing", id + ".jpg" }, { "sync", "ok" } } };
+    add("a", "Frame 10", "10.10.40.9", "1.0.10", 250); add("b", "Frame 2", "10.10.40.101", "1.0.9", 1000); add("c", "frame 1", "10.10.40.20", "1.0.1", 30); add("d", "Attic", "10.10.40.100", "", null);
+    Action redraw = () => typeof(MainForm).GetMethod("Redraw", F).Invoke(m, null);
+    Func<string> now = () => string.Join("", list.Items.Cast<ListViewItem>().Select(i => ((Frame)i.Tag).Id));
+    Action<int> click = c => { typeof(ListView).GetMethod("OnColumnClick", F).Invoke(list, new object[] { new ColumnClickEventArgs(c) }); Application.DoEvents(); };
+    ((RowOrder)g("order")).Column = 0; ((RowOrder)g("order")).Descending = false; redraw();
+    Is("name", now(), "dcba"); list.Items[1].Selected = true;
+    click(0); Is("name reversed", now(), "abcd"); Is("still selected", string.Join("", list.SelectedItems.Cast<ListViewItem>().Select(i => ((Frame)i.Tag).Id)), "c");
+    click(2); Is("address", now(), "acdb"); click(3); Is("version, blank last", now(), "cbad"); click(4); Is("photos", now(), "cabd"); click(4); Is("photos reversed, blank last", now(), "bacd");
+    fr["c"].Status["photos"] = 5000; redraw(); Is("moves when its value changes", now(), "cbad"); Is("arrow", list.Columns[4].Text + "|" + list.Columns[0].Text, "Photos \u25BC|Name");
+    click(1); Is("orientation", now(), "dbac"); click(5); Is("NAS", now(), "bcad");
+    click(7); Is("status, worst first", now().Substring(0, 2), "db");
+    Func<string, string> health = id => fr[id].Health + ": " + fr[id].StatusText();
+    var a1 = fr["a"].Status; Is("healthy", health("a"), "Healthy: Ok"); Is("switched off", health("d"), "Unreachable: Not reachable (switched off?)");
+    a1["nas_online"] = false; a1["sync"] = "NAS 10.10.1.254 is offline"; Is("NAS off is normal", health("a"), "Healthy: NAS 10.10.1.254 is offline");
+    a1["sync"] = "NAS refused the username or password"; Is("NAS login refused", health("a"), "Unhealthy: NAS refused the username or password");
+    a1["nas_online"] = true; a1["sync"] = "5 photos"; a1["panel_problem"] = "The panel does not answer"; Is("panel", health("a"), "Unhealthy: The panel does not answer. 5 photos");
+    a1["panel_problem"] = ""; a1["temperature"] = 84.2; Is("hot", health("a"), "Unhealthy: Too hot: 84 °C. 5 photos"); a1["temperature"] = 55.0;
+    a1["photos"] = 0; Is("no photos", health("a"), "Unhealthy: No photos yet. 5 photos"); a1["photos"] = 250;
+    fr["a"].Busy = "Restarting"; Is("updating", health("a"), "Unhealthy: Restarting"); fr["a"].Busy = null;
+    fr["a"].KeyOk = false; Is("password", health("a"), "Unhealthy: Uses a different fleet password"); fr["a"].KeyOk = true;
+    fr["b"].Status["panel_problem"] = "The panel does not answer. Check its power and the DSI ribbon cable"; fr["b"].Status["sync"] = "57 photos, 0 new"; a1["sync"] = "250 photos, 0 new"; fr["c"].Status["sync"] = "NAS 10.10.1.254 is offline"; redraw();
+    click(5);
+    Is("remembered", Store.Load().SortColumn + "", "5");
+    if (a.Length > 0) { click(4); System.Threading.Thread.Sleep(300); Application.DoEvents(); System.Diagnostics.Process.Start("import", "-window root " + a[0]).WaitForExit(); }
+    Environment.Exit(bad); return bad; } }

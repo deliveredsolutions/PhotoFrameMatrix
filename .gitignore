@@ -1,0 +1,15 @@
+# Build results
+frame/target/
+android/build/
+tests/bin/
+__pycache__/
+*.apk
+*.exe
+*.img
+*.img.xz
+*.pfu
+# Never commit these: the Android signing key and cards' settings (Wi-Fi and NAS passwords)
+*.p12
+*.jks
+password.txt
+frame-setup.json

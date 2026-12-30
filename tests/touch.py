@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Do swipes and taps do what they should? Three live frames, long display times. Needs root."""
+import sim, time, sys, json
+from sim import *
+sim.setup(60)
+for i in range(3):
+    f = f"{W}/f{i}/data/config.json"; c = json.load(open(f)); c.update(refresh_min=8, refresh_max=8, orientation="portrait" if i == 1 else "landscape", flip=i == 2); json.dump(c, open(f, "w")); start(i)
+bad = 0
+def check(w, ok, x=""):
+    global bad; print("PASS" if ok else "FAIL", w, x); bad += not ok
+def seen(i): return [] if not os.path.exists(f"{W}/f{i}/trace0") else [(float(l.split()[0]), l.split()[2]) for l in open(f"{W}/f{i}/trace0") if l.split()[1] == "on"]
+def swipes(i, back):
+    # Landscape: f0 as is, f2 upside down. f1 hangs upright: its picture is turned clockwise, so "right" is down the panel.
+    if i == 0: swipe(i, not back)
+    if i == 2: swipe(i, back)
+    if i == 1: a, b = (600, 150), (590, 650); touch(i, [a, (600, 400), b] if back else [b, (600, 400), a])
+while any(len(seen(i)) < 3 for i in range(3)): time.sleep(.2)
+for i in range(3):
+    n = len(seen(i))
+    while len(seen(i)) == n: time.sleep(.05)
+    a = seen(i); t = time.time(); swipes(i, True); time.sleep(.6); b = seen(i)
+    check(f"f{i} back shows the previous photo", len(b) == len(a) + 1 and b[-1][1] == a[-2][1], f"{(b[-1][0] - t) * 1000 - 300:.0f} ms after the finger left")
+    swipes(i, True); time.sleep(.6); c = seen(i); check(f"f{i} back again goes further", c[-1][1] == a[-3][1])
+    swipes(i, False); time.sleep(.6); d = seen(i); check(f"f{i} forward retraces", d[-1][1] == a[-2][1])
+    swipes(i, False); time.sleep(.6); check(f"f{i} and again", seen(i)[-1][1] == a[-1][1])
+    k = len(seen(i)); swipes(i, False); time.sleep(.8); e = seen(i); check(f"f{i} next beyond the end is a new photo", len(e) == k + 1 and e[-1][1] not in [x[1] for x in a[-3:]])
+    tap(i); time.sleep(20); check(f"f{i} tap pauses", len(seen(i)) == k + 1)
+    tap(i); time.sleep(10); check(f"f{i} tap carries on", len(seen(i)) >= k + 2)
+    tap(i); time.sleep(1); swipes(i, False); time.sleep(12); check(f"f{i} a swipe ends the pause", len(seen(i)) >= k + 4)
+    k = len(seen(i)); touch(i, [(640, 100), (640, 400), (645, 700)] if i != 1 else [(200, 400), (600, 405), (1000, 400)]); time.sleep(.6); check(f"f{i} up or down does nothing", len(seen(i)) - k <= 1)
+n = len(seen(0)); [swipes(0, True) for _ in range(n + 3)]; check("back at the beginning stays there", seen(0)[-1][1] == seen(0)[0][1])
+print(open(f"{W}/f0/log0").read()[-300:]); sim.cleanup(); print("ALL PASSED" if not bad else f"{bad} FAILED"); sys.exit(bad)

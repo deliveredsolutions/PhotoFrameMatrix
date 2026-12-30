@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A hanging picture frame with hills and a sun, inside the safe zone of an adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M28,36h52v40h-52z" />
+    <path android:fillColor="#BFE3F0" android:pathData="M32,40h44v32h-44z" />
+    <path android:fillColor="#F5B800" android:pathData="M60,49a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0z" />
+    <path android:fillColor="#22A046" android:pathData="M32,72v-8l12,-13 11,12 6,-6 15,15z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:pathData="M42,36l12,-10 12,10" />
+</vector>
