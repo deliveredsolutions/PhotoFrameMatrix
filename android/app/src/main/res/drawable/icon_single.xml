@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The drawing of icon/icon.svg for Android's themed icons, which colour it themselves. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.94" android:scaleY="0.94" android:translateY="1">
+        <group><clip-path android:pathData="M0,0h108v108h-30v-72h-78z" />
+            <group android:pivotX="60" android:pivotY="48" android:rotation="9"><path android:fillColor="#FFFFFF" android:fillAlpha="0.5" android:pathData="M56,28h15a6,6 0 0 1 6,6v26a6,6 0 0 1 -6,6h-15a6,6 0 0 1 -6,-6v-26a6,6 0 0 1 6,-6z" /></group></group>
+        <path android:fillColor="#FFFFFF" android:pathData="M36.5,38h32a7.5,7.5 0 0 1 7.5,7.5v23a7.5,7.5 0 0 1 -7.5,7.5h-32a7.5,7.5 0 0 1 -7.5,-7.5v-23a7.5,7.5 0 0 1 7.5,-7.5zM37.3,42.5a3.8,3.8 0 0 0 -3.8,3.8v21.4a3.8,3.8 0 0 0 3.8,3.8h30.4a3.8,3.8 0 0 0 3.8,-3.8v-21.4a3.8,3.8 0 0 0 -3.8,-3.8z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M58.2,50.5a3.8,3.8 0 1,0 7.6,0a3.8,3.8 0 1,0 -7.6,0z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M33.5,68.4L45,54Q46.5,52.3 48,54L62,71.5h-28.5z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M56.5,64L58.7,61.5Q60,60 61.3,61.5L71.5,69v2.5h-9z" />
+    </group>
+</vector>
