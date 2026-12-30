@@ -69,7 +69,7 @@ fun run(pfu: String) {
     check("password is not stored readable", Context.PREFS["all"]!!.let { "test" !in it && it.length > 60 })
 
     val over = ui { all(list(a).heads[0]).filterIsInstance<TextView>().map { it.text.toString() } }
-    check("overview: figures and ten temperatures", "10/10" in over && over.count { it.endsWith("°") } == Fleet.frames.values.count { it.status!!.has("temperature") && !it.status!!.isNull("temperature") } && "All frames answer" in over, over)
+    check("overview: figures and ten temperatures", "10/10" in over && over.count { it.endsWith("°") } == Fleet.frames.values.count { it.status!!.has("temperature") && !it.status!!.isNull("temperature") } && "All frames answer" in over && "NAS" in over && ("Online" in over || "Not checked yet" in over), over); check("orientation is an icon, and in words for TalkBack", ui { val l = list(a); all(l.a.getView(0, null, l)).any { it is TextView && it.desc?.toString()?.let { d -> d.endsWith(", landscape") || d.endsWith(", portrait") } == true } } && r.none { x -> x.any { "NAS o" in it || "Landscape" in it } })
     ui { list(a).let { l -> l.ic.onItemClick(l, null, 0, 0) } }; check("tapping the overview itself does nothing", Dialog.open.isEmpty())
     tap(a, "Study"); val facts = ui { all(top().head).filterIsInstance<TextView>().map { it.text.toString() } }; check("details of the frame", facts[0] == "Study" && "Address" in facts && facts.any { it.startsWith("10.99.0.") } && "Switched on for" in facts, facts)
     check("tapping offers the actions", top().items.size == 7, top().items.toList()); pick("Settings")

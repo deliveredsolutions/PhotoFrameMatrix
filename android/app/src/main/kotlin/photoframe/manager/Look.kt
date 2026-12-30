@@ -44,6 +44,16 @@ fun Context.tappable(color: Int, radius: Int = 14, edge: Int = 0): Drawable = Ri
 
 fun Context.picture(name: String): Drawable? = getDrawable(resources.getIdentifier(name, "drawable", packageName))
 
+/** A small picture frame after the name, lying or standing. */
+fun TextView.shape(orientation: String) {
+    contentDescription = if (orientation == "") null else "$text, $orientation"
+    if (tag == orientation) return
+    tag = orientation
+    val d = if (orientation == "landscape" || orientation == "portrait") context.picture(orientation)?.mutate()?.apply { setTint(Look.FAINT) } else null
+    setCompoundDrawablesWithIntrinsicBounds(null, null, d, null)
+    setCompoundDrawablePadding(context.dp(8))
+}
+
 private fun Context.line(vararg v: View) = LinearLayout(this).apply { setBaselineAligned(false); v.forEach { addView(it, LinearLayout.LayoutParams(0, WRAP, 1f)) } }
 
 /** Three figures and the temperatures of all frames, above the list. */
@@ -58,6 +68,18 @@ class Overview(private val c: Context, private val open: (Frame) -> Unit) {
     private val online = Figure("Online")
     private val attention = Figure("Attention")
     private val photos = Figure("Photos")
+    private val nasLight = View(c)
+    private val nasWord = c.label("", 15f, bold = true)
+    private val nasNote = c.label("", 12f, faint = true).apply { gravity = Gravity.RIGHT }
+    private val nas = LinearLayout(c).apply {
+        setGravity(Gravity.CENTER_VERTICAL)
+        background = c.round(Look.CARD)
+        setPadding(c.dp(12), c.dp(10), c.dp(12), c.dp(10))
+        addView(c.label("NAS", 12f, faint = true), LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = c.dp(12) })
+        addView(nasLight, LinearLayout.LayoutParams(c.dp(10), c.dp(10)).apply { rightMargin = c.dp(8) })
+        addView(nasWord, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = c.dp(12) })
+        addView(nasNote, LinearLayout.LayoutParams(0, WRAP, 1f))
+    }
     private val bars = LinearLayout(c).apply { setBaselineAligned(false); setGravity(Gravity.BOTTOM); setPadding(0, c.dp(8), 0, 0) }
     private val heat = c.column(12).apply { background = c.round(Look.ACCENT); addView(c.label("Temperature of the frames", 13f, bold = true)); addView(bars, LinearLayout.LayoutParams(MATCH, WRAP)) }
     private val content = c.column().apply {
@@ -67,6 +89,7 @@ class Overview(private val c: Context, private val open: (Frame) -> Unit) {
             listOf(online, attention, photos).forEachIndexed { i, f -> addView(f.card, LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) leftMargin = c.dp(10) }) }
         }
         addView(figures, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = c.dp(10) })
+        addView(nas, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = c.dp(10) })
         addView(heat, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = c.dp(10) })
     }
     val view = c.column().apply { setPadding(c.dp(12), 0, c.dp(12), 0); addView(content, LinearLayout.LayoutParams(MATCH, WRAP)) }
@@ -82,6 +105,8 @@ class Overview(private val c: Context, private val open: (Frame) -> Unit) {
         // Frames of one orientation all hold the same photos, so adding them up would count each photo many times.
         val kinds = listOf("landscape", "portrait").mapNotNull { o -> on.filter { it.orientation == o }.map { it.status!!.optInt("photos") }.maxOrNull()?.let { o to it } }
         photos.show(if (kinds.isEmpty()) "-" else "${kinds.sumOf { it.second }}", kinds.joinToString("\n") { "${it.second} ${it.first}" })
+
+        Frame.nas(on).let { nasWord.text = it.word; nasNote.text = it.note; nasLight.background = circle(if (it.word == "Offline") Look.FAINT else Look.light(it.light)) }
 
         val warm = on.mapNotNull { f -> f.status!!.number("temperature")?.let { Triple(f, f.name, Math.round(it)) } }
         heat.visibility = if (warm.isEmpty()) View.GONE else View.VISIBLE
@@ -111,7 +136,7 @@ fun Context.details(f: Frame): View = column().apply {
     addView(LinearLayout(context).apply {
         setGravity(Gravity.CENTER_VERTICAL)
         addView(View(context).apply { background = circle(Look.light(h)); contentDescription = Look.words(h) }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { rightMargin = dp(10) })
-        addView(label(f.name, 20f, bold = true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        addView(label(f.name, 20f, bold = true).apply { shape(f.orientation) }, LinearLayout.LayoutParams(WRAP, WRAP))
     })
     val status = f.statusText()
     if (status != "") addView(label(status, 14f).apply { setPadding(0, dp(4), 0, 0); setTextColor(if (h == Health.HEALTHY || h == Health.UNKNOWN) Look.FAINT else Look.light(h)) })

@@ -117,7 +117,7 @@ Do not switch the frames off for about two minutes after an update; the update w
 | Dark screen, frame is in the manager | The *Status* column names the problem. Check *Panel type* in *Settings*, the panel's 5 V power and the ribbon; *Log* has the details |
 | Dark screen, not in the manager | Prepare the card again; check the Wi-Fi name and password |
 | "Connecting to Wi-Fi" stays | WPA2? Within range? Put the card into the PC and use *Prepare SD card* again; photos are kept |
-| "NAS ... is offline" though it is on | Firewall rule for TCP 445 from the frames' VLAN |
+| The *NAS* tile says *Offline* though it is on | Firewall rule for TCP 445 from the frames' VLAN |
 | "NAS refused the username or password" | Check the QNAP user's rights to the share |
 | Same photo on two frames | Client isolation is on, so the frames cannot hear each other |
 | "Uses a different fleet password" | Enter the password used when that card was prepared |

@@ -177,10 +177,10 @@ class MainActivity : Activity() {
             // For TalkBack, and for anyone who cannot tell the colours apart.
             t[0].contentDescription = Look.words(health)
             val s = f.status
-            (t[1] as TextView).text = f.name
+            (t[1] as TextView).let { it.text = f.name; it.shape(f.orientation) }
             (t[2] as TextView).text = f.statusText()
-            (t[3] as TextView).text = listOf(f.orientation.sentence(), f.ip, f.version.let { if (it == "") "" else "Version $it" },
-                s?.let { "${it.optInt("photos")} photos" } ?: "", f.nas()).filter { it != "" }.joinToString("  ·  ")
+            (t[3] as TextView).text = listOf(f.ip, f.version.let { if (it == "") "" else "Version $it" },
+                s?.let { "${it.optInt("photos")} photos" } ?: "").filter { it != "" }.joinToString("  ·  ")
             val showing = s?.text("showing") ?: ""
             (t[4] as TextView).text = "Now showing $showing"
             t[4].visibility = if (showing == "" || health == Health.UNREACHABLE) View.GONE else View.VISIBLE
@@ -197,7 +197,8 @@ class MainActivity : Activity() {
             val status = label("", 15f)
             val detail = label("", 13f, faint = true)
             val showing = label("", 13f, faint = true).apply { setSingleLine(true) }
-            val text = column().apply { listOf(name, status, detail, showing).forEach { addView(it) } }
+            // Only as wide as the name, so that the picture after it stays close.
+            val text = column().apply { addView(name, LinearLayout.LayoutParams(WRAP, WRAP)); listOf(status, detail, showing).forEach { addView(it) } }
             val card = LinearLayout(this@MainActivity).apply {
                 setPadding(dp(14), dp(12), dp(14), dp(12))
                 addView(light, LinearLayout.LayoutParams(dp(12), dp(12)).apply { topMargin = dp(6); rightMargin = dp(12) })

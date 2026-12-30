@@ -57,7 +57,7 @@ shot("selected"); tap("Actions for 2 frames"); shot("actions"); tap("Restart"); 
 tap("SD card"); find("Prepare SD card"); shot("card"); tap("Cancel")
 tap("Add photos"); find("NAS for photos"); shot("nas"); tap("Cancel")
 adb("shell", "settings", "put", "system", "font_scale", "1.3"); time.sleep(4); tap("Frames", last=True); shot("large-text"); tap("Dining room", last=True); shot("large-details"); back()
-adb("shell", "settings", "put", "system", "font_scale", "1.0"); adb("shell", "cmd", "window", "user-rotation", "lock", "1"); time.sleep(4); shot("sideways"); SWIPE[:] = ["750", "500", "450"]
+adb("shell", "settings", "put", "system", "font_scale", "1.0"); adb("shell", "wm", "size", "2400x1080"); time.sleep(4); shot("sideways"); SWIPE[:] = ["750", "500", "450"] # turning the screen has no effect on the emulator
 scroll_to("Hall"); tap("Hall", last=True); shot("sideways-details")
 crash = [l for l in adb("logcat", "-d", "-s", "AndroidRuntime:E").splitlines() if "AndroidRuntime" in l]
 print("\n".join(crash)); sys.exit("FAIL: the app crashed" if any(P in l for l in crash) else 0)

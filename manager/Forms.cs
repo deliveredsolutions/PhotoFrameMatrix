@@ -443,13 +443,13 @@ namespace PhotoFrameManager
         readonly TextBox nets = new TextBox();
         readonly Label state = new Label { AutoSize = true, ForeColor = Theme.Faint, Margin = new Padding(0, 6, 0, 0), Tag = "wrap" };
         readonly Button search;
-        readonly Figure online = new Figure(), attention = new Figure(), photos = new Figure();
+        readonly Figure online = new Figure(), attention = new Figure(), photos = new Figure(), nas = new Figure();
         readonly Bars heat = new Bars();
         readonly Details details = new Details();
         ListViewItem under;
         readonly List<Button> needSelection = new List<Button>();
         readonly Timer timer = new Timer { Interval = 5000 };
-        public const int StatusColumn = 7;
+        public const int StatusColumn = 5;
         readonly RowOrder order = new RowOrder();
         byte[] key;
         bool searching, polling, rolling, asking;
@@ -463,7 +463,7 @@ namespace PhotoFrameManager
             Theme.TitleBar(this);
             var area = Screen.PrimaryScreen.WorkingArea;
             ClientSize = new Size(Math.Min(Ui.Px(1440), area.Width - Ui.Px(40)), Math.Min(Ui.Px(820), area.Height - Ui.Px(60))); MinimumSize = new Size(Ui.Px(760), Ui.Px(480)); StartPosition = FormStartPosition.CenterScreen;
-            foreach (var c in new[] { "Name:125", "Orientation:100", "Address:105", "Version:75", "Photos:75", "NAS:75", "Now showing:130", "Status:240" })
+            foreach (var c in new[] { "Name:170", "Address:105", "Version:75", "Photos:75", "Now showing:130", "Status:240" })
                 list.Columns.Add(c.Split(':')[0], Ui.Px(int.Parse(c.Split(':')[1])));
             // The only way to give a list like this taller rows.
             list.SmallImageList = new ImageList { ImageSize = new Size(1, Ui.Px(38)) };
@@ -477,7 +477,7 @@ namespace PhotoFrameManager
                 if (list.Columns[n - 2].Width != show) list.Columns[n - 2].Width = show;
                 if (list.Columns[n - 1].Width != w) list.Columns[n - 1].Width = w;
             };
-            list.OwnerDraw = true;
+            list.OwnerDraw = true; list.ShowItemToolTips = true;
             // Protected in ListView, but the only way to redraw without flicker.
             typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(list, true, null);
             list.DrawColumnHeader += DrawHeader;
@@ -520,9 +520,9 @@ namespace PhotoFrameManager
             updateSelf = Ui.Button("", (s, e) => UpdateSelf(), Look.Primary); updateSelf.Visible = false; top.Controls.Add(updateSelf);
             updateAll = Ui.Button("", (s, e) => UpdateAll(), Look.Primary); updateAll.Visible = false; top.Controls.Add(updateAll);
 
-            var cards = new TableLayoutPanel { Dock = DockStyle.Fill, Height = Ui.Px(150), ColumnCount = 4, RowCount = 1, Margin = new Padding(0, 0, 0, Ui.Px(14)) };
-            foreach (var w in new[] { 17f, 20f, 18f, 45f }) cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, w));
-            foreach (var c in new Control[] { online, attention, photos, heat }) { c.Dock = DockStyle.Fill; c.Margin = new Padding(0, 0, c == heat ? 0 : Ui.Px(14), 0); cards.Controls.Add(c); }
+            var cards = new TableLayoutPanel { Dock = DockStyle.Fill, Height = Ui.Px(150), ColumnCount = 5, RowCount = 1, Margin = new Padding(0, 0, 0, Ui.Px(14)) };
+            foreach (var w in new[] { 15f, 15f, 15f, 16f, 39f }) cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, w));
+            foreach (var c in new Control[] { online, attention, photos, nas, heat }) { c.Dock = DockStyle.Fill; c.Margin = new Padding(0, 0, c == heat ? 0 : Ui.Px(14), 0); cards.Controls.Add(c); }
             heat.Picked += f => { foreach (ListViewItem i in list.Items) { i.Selected = i.Tag == f; if (i.Selected) i.EnsureVisible(); } list.Focus(); };
 
             var table = new Card { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(Ui.Px(10), Ui.Px(8), Ui.Px(10), Ui.Px(10)) };
@@ -656,7 +656,16 @@ namespace PhotoFrameManager
                 Theme.Dot(g, x, r.Y + (r.Height - d) / 2f, d, Theme.Light(f.Health));
                 x += d + Ui.Px(6);
             }
-            TextRenderer.DrawText(g, e.SubItem.Text, e.ColumnIndex == 0 ? Theme.Bold : list.Font, new Rectangle(x, r.Y, Math.Max(0, r.Right - x), r.Height), e.Item.ForeColor,
+            if (e.ColumnIndex == 0)
+            {
+                // The name, and after it how the frame hangs.
+                x += Ui.Px(3); // in line with the heading and the other columns
+                var name = Theme.Fit(e.SubItem.Text, Theme.Bold, r.Right - x - Ui.Px(28));
+                TextRenderer.DrawText(g, name, Theme.Bold, new Rectangle(x, r.Y, Math.Max(0, r.Right - x), r.Height), e.Item.ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                Theme.Shape(g, x + Theme.Width(name, Theme.Bold) + Ui.Px(8), r.Y + r.Height / 2, f.Orientation, Theme.Faint);
+                return;
+            }
+            TextRenderer.DrawText(g, e.SubItem.Text, list.Font, new Rectangle(x, r.Y, Math.Max(0, r.Right - x), r.Height), e.Item.ForeColor,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         }
 
@@ -679,8 +688,8 @@ namespace PhotoFrameManager
             Func<string, string> most = o => { var p = on.Where(f => f.Orientation == o).Select(f => Number(f.Status, "photos")).Where(v => !double.IsNaN(v)).ToList(); return p.Count == 0 ? null : p.Max().ToString("0") + " " + o; };
             // Frames of one orientation all hold the same photos, so adding them up would count each photo many times.
             var kinds = new[] { most("landscape"), most("portrait") }.Where(v => v != null).ToList();
-            var with = on.Where(f => Util.Str(f.Status, "nas_online") == "True").Count();
-            photos.Show("Photos", kinds.Count == 0 ? "-" : on.GroupBy(f => f.Orientation).Sum(g => g.Max(f => Math.Max(0, double.IsNaN(Number(f.Status, "photos")) ? 0 : Number(f.Status, "photos")))).ToString("0"), string.Join(", ", kinds) + (on.Count == 0 ? "" : with > 0 ? "\nNAS is on" : "\nNAS is off"), -1, Theme.Accent);
+            photos.Show("Photos", kinds.Count == 0 ? "-" : on.GroupBy(f => f.Orientation).Sum(g => g.Max(f => Math.Max(0, double.IsNaN(Number(f.Status, "photos")) ? 0 : Number(f.Status, "photos")))).ToString("0"), string.Join(", ", kinds), -1, Theme.Accent);
+            var disk = Frame.NasOf(on); nas.Show("NAS", disk.Item1, n == 0 ? "" : disk.Item2, disk.Item3, disk.Item1 == "Problem" ? Theme.Warn : Theme.Good);
             var sel = Selected();
             heat.Show(on.Where(f => !double.IsNaN(Number(f.Status, "temperature"))).Select(f => new Bars.Bar { Frame = f, Name = f.Name, Value = Number(f.Status, "temperature"), Marked = sel.Contains(f), Hot = Number(f.Status, "temperature") >= 80 }).ToList());
 
@@ -705,7 +714,7 @@ namespace PhotoFrameManager
             row("Address", one.Ip);
             row("Version", one.Version + (Util.Str(st, "slot") == "" ? "" : ", system " + Util.Str(st, "slot")));
             row("Last update", Util.Str(st, "last_update"));
-            details.Show(one.Name, one.Health, one.StatusText(), rows);
+            details.Show(one.Name, one.Health, one.StatusText(), rows, one.Orientation);
         }
 
         void ShowOrder()
@@ -734,10 +743,10 @@ namespace PhotoFrameManager
             foreach (var f in frames.Values)
             {
                 var i = list.Items.Cast<ListViewItem>().FirstOrDefault(x => x.Tag == f);
-                if (i == null) { i = new ListViewItem(new string[8]) { Tag = f }; list.Items.Add(i); }
-                var nas = f.Status == null || !f.Status.ContainsKey("nas_online") || f.Status["nas_online"] == null ? "" : Util.Bool(f.Status, "nas_online") ? "Online" : "Offline";
-                var v = new[] { f.Name, f.Orientation == "" ? "" : char.ToUpper(f.Orientation[0]) + f.Orientation.Substring(1), f.Ip, f.Version, Util.Str(f.Status, "photos"), nas, Util.Str(f.Status, "showing").Split('/').Last(), f.StatusText() };
+                if (i == null) { i = new ListViewItem(new string[6]) { Tag = f }; list.Items.Add(i); }
+                var v = new[] { f.Name, f.Ip, f.Version, Util.Str(f.Status, "photos"), Util.Str(f.Status, "showing").Split('/').Last(), f.StatusText() };
                 for (int c = 0; c < v.Length; c++) if (i.SubItems[c].Text != v[c]) i.SubItems[c].Text = v[c];
+                if (i.ToolTipText != f.Orientation) { i.ToolTipText = f.Orientation; list.Invalidate(i.Bounds); }
                 if (f.Health != f.Drawn) { f.Drawn = f.Health; list.Invalidate(i.Bounds); }
                 i.ForeColor = !f.KeyOk || (f.Note != "" && f.Busy == null) ? Theme.Faint : Theme.Text;
             }

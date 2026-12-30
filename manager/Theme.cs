@@ -36,6 +36,17 @@ namespace PhotoFrameManager
             using (var p = Round(r, d)) using (var b = new SolidBrush(c)) g.FillPath(b, p);
         }
 
+        /// A small picture frame, lying or standing. Returns the width it takes, 0 if the orientation is not known.
+        public static int Shape(Graphics g, int x, int middle, string orientation, Color c)
+        {
+            if (orientation != "landscape" && orientation != "portrait") return 0;
+            int w = Ui.Px(15), h = Ui.Px(10); if (orientation == "portrait") { int t = w; w = h; h = t; }
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var p = Round(new RectangleF(x + 0.5f, middle - h / 2f, w, h), Ui.Px(4))) using (var pen = new Pen(c, Ui.Px(3) / 2f)) g.DrawPath(pen, p);
+            return w + Ui.Px(2);
+        }
+        public static int Width(string t, Font f) { return TextRenderer.MeasureText(t, f, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width; }
+
         public static void Dot(Graphics g, float x, float y, float d, Color c)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -305,18 +316,20 @@ namespace PhotoFrameManager
     /// Everything about the selected frame, at the right.
     class Details : Card
     {
-        string title = "", text = ""; Health health = Health.Unknown; List<string[]> rows = new List<string[]>();
-        public void Show(string t, Health h, string s, List<string[]> r)
+        string title = "", text = "", shape = ""; Health health = Health.Unknown; List<string[]> rows = new List<string[]>();
+        public void Show(string t, Health h, string s, List<string[]> r, string o = "")
         {
-            if (t == title && h == health && s == text && r.Count == rows.Count && r.Zip(rows, (a, b) => a[0] == b[0] && a[1] == b[1]).All(v => v)) return;
-            title = t; health = h; text = s; rows = r; AccessibleName = t + ". " + s + ". " + string.Join(", ", r.Select(x => x[0] + " " + x[1])); Invalidate();
+            if (t == title && o == shape && h == health && s == text && r.Count == rows.Count && r.Zip(rows, (a, b) => a[0] == b[0] && a[1] == b[1]).All(v => v)) return;
+            title = t; shape = o; health = h; text = s; rows = r; AccessibleName = t + ". " + s + ". " + string.Join(", ", r.Select(x => x[0] + " " + x[1])); Invalidate();
         }
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; int x = Ui.Px(20), w = Width - 2 * x, y = Ui.Px(18), d = health == Health.Unknown ? 0 : Ui.Px(12);
             if (d > 0) Theme.Dot(g, x, y + Ui.Px(8), d, Theme.Light(health));
             int left = d > 0 ? d + Ui.Px(8) : 0;
-            Theme.Write(g, title, Theme.Title, Theme.Text, new Rectangle(x + left, y, w - left, Ui.Px(30)), TextFormatFlags.SingleLine);
+            var name = Theme.Fit(title, Theme.Title, w - left - Ui.Px(28));
+            Theme.Write(g, name, Theme.Title, Theme.Text, new Rectangle(x + left, y, w - left, Ui.Px(30)), TextFormatFlags.SingleLine);
+            Theme.Shape(g, x + left + Theme.Width(name, Theme.Title) + Ui.Px(12), y + Ui.Px(14), shape, Theme.Faint);
             y += Ui.Px(36);
             if (text != "")
             {

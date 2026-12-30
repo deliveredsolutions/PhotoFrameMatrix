@@ -254,16 +254,34 @@ class Frame(val id: String) {
         if (note != "") return "Not reachable (switched off?)"
         val s = status ?: return ""
         val p = s.optJSONArray("sync_progress")
-        val sync = if (s.optBoolean("syncing") && p != null && p.optInt(1) > 0) "Copying photo ${p.optInt(0) + 1} of ${p.optInt(1)}" else s.text("sync")
+        // Whether the NAS is on is the same for all frames and has a place of its own.
+        val sync = if (s.optBoolean("syncing") && p != null && p.optInt(1) > 0) "Copying photo ${p.optInt(0) + 1} of ${p.optInt(1)}" else s.text("sync").let { if (nasJustOff(it)) "" else it }
         val all = ArrayList(problems())
         if (sync != "" && sync !in all) all += sync
+        if (all.isEmpty()) all += "OK"
         if (s.optBoolean("paused")) all.add(0, "Paused by touch")
         return all.joinToString(". ") { it.sentence() }
     }
 
-    fun nas(): String {
-        val s = status ?: return ""
-        return if (!s.has("nas_online") || s.isNull("nas_online")) "" else if (s.optBoolean("nas_online")) "NAS online" else "NAS offline"
+    /** Whether this frame reaches the NAS; null while it has not tried yet. */
+    val nas: Boolean? get() = status?.let { if (!it.has("nas_online") || it.isNull("nas_online")) null else it.optBoolean("nas_online") }
+
+    /** The NAS as all reachable frames see it. */
+    class Nas(val word: String, val note: String, val light: Health)
+
+    companion object {
+        fun nas(frames: List<Frame>): Nas {
+            val known = frames.filter { it.nas != null }
+            val up = known.count { it.nas == true }
+            val refused = known.filter { it.nas == false && !it.nasJustOff(it.status!!.text("sync")) }
+            return when {
+                known.isEmpty() -> Nas("-", "Not checked yet", Health.UNKNOWN)
+                refused.isNotEmpty() -> Nas("Problem", "See " + refused.joinToString(", ") { it.name }, Health.UNHEALTHY)
+                up == known.size -> Nas("Online", if (up == 1) "The frame reaches it" else "All frames reach it", Health.HEALTHY)
+                up == 0 -> Nas("Offline", "Photos come from the SD cards", Health.UNKNOWN)
+                else -> Nas("$up of ${known.size}", "Not reached by " + known.filter { it.nas == false }.joinToString(", ") { it.name }, Health.UNHEALTHY)
+            }
+        }
     }
 }
 
@@ -344,7 +362,7 @@ object UpdateFile {
 enum class SortBy(val label: String, val text: (Frame) -> String) {
     STATUS("Status", { it.statusText() }), NAME("Name", { it.name }), ORIENTATION("Orientation", { it.orientation }),
     ADDRESS("Address", { it.ip }), VERSION("Version", { it.version }), PHOTOS("Photos", { it.status?.text("photos") ?: "" }),
-    NAS("NAS", { it.nas() }), SHOWING("Now showing", { it.status?.text("showing") ?: "" })
+    SHOWING("Now showing", { it.status?.text("showing") ?: "" })
 }
 
 object Order {

@@ -205,6 +205,22 @@ namespace PhotoFrameManager
             return sync.EndsWith("is offline") || sync.StartsWith("connection to the NAS lost") || sync == "the NAS stopped responding" || sync == "Waiting for the network";
         }
 
+        /// Whether this frame reaches the NAS; null while it has not tried yet.
+        public bool? Nas { get { var s = Util.Str(Status, "nas_online"); return s == "" ? (bool?)null : s == "True"; } }
+
+        /// The NAS as all reachable frames see it: in a word, in a sentence, and the share of frames that reach it (-1: not known).
+        public static Tuple<string, string, double> NasOf(IEnumerable<Frame> frames)
+        {
+            var known = frames.Where(f => f.Nas != null).ToList(); int up = known.Count(f => f.Nas == true);
+            if (known.Count == 0) return Tuple.Create("-", "Not checked yet", -1.0);
+            var refused = known.Where(f => f.Nas == false && !NasJustOff(Util.Str(f.Status, "sync"))).ToList();
+            var share = (double)up / known.Count;
+            if (refused.Count > 0) return Tuple.Create("Problem", "See " + string.Join(", ", refused.Select(f => f.Name)), share);
+            if (up == known.Count) return Tuple.Create("Online", known.Count == 1 ? "The frame reaches it" : "All frames reach it", share);
+            if (up == 0) return Tuple.Create("Offline", "Photos come from the SD cards", share);
+            return Tuple.Create(up + " of " + known.Count, "Not reached by " + string.Join(", ", known.Where(f => f.Nas == false).Select(f => f.Name)), share);
+        }
+
         /// A dip within the last day. A frame restarted since then starts counting anew.
         public bool LowPower
         {
@@ -256,8 +272,11 @@ namespace PhotoFrameManager
             var s = Util.Str(Status, "sync");
             var p = Status.ContainsKey("sync_progress") ? Status["sync_progress"] as object[] : null;
             if (Util.Bool(Status, "syncing") && p != null && Convert.ToInt32(p[1]) > 0) s = "Copying photo " + (Convert.ToInt32(p[0]) + 1) + " of " + p[1];
+            // Whether the NAS is on is the same for all frames and has a place of its own.
+            if (NasJustOff(s)) s = "";
             var all = Problems();
             if (s != "" && !all.Contains(s)) all.Add(s);
+            if (all.Count == 0) all.Add("OK");
             if (Util.Bool(Status, "paused")) all.Insert(0, "Paused by touch");
             return string.Join(". ", all.Select(x => char.ToUpper(x[0]) + x.Substring(1)));
         }
@@ -425,7 +444,10 @@ namespace PhotoFrameManager
                 var b = ProtectedData.Unprotect(File.ReadAllBytes(FileName), null, DataProtectionScope.CurrentUser);
                 var j = (Json)Util.FromJson(Encoding.UTF8.GetString(b));
                 s.FleetPassword = Util.Str(j, "fleet"); s.Networks = Util.Str(j, "networks"); s.Card = Util.Obj(j, "card");
-                int.TryParse(Util.Str(j, "sort"), out s.SortColumn); s.SortDescending = Util.Bool(j, "descending"); s.Refused = Util.Str(j, "refused");
+                int old;
+                if (!int.TryParse(Util.Str(j, "column"), out s.SortColumn) && int.TryParse(Util.Str(j, "sort"), out old) && old >= 0 && old < 8)
+                    s.SortColumn = new[] { 0, 0, 1, 2, 3, 0, 4, 5 }[old]; // up to 1.3 there were columns for the orientation and the NAS
+                s.SortDescending = Util.Bool(j, "descending"); s.Refused = Util.Str(j, "refused");
             }
             catch (Exception e) when (e is IOException || e is CryptographicException || e is ArgumentException || e is UnauthorizedAccessException) { }
             return s;
@@ -433,7 +455,7 @@ namespace PhotoFrameManager
 
         public void Save()
         {
-            var j = new Json { { "fleet", FleetPassword }, { "networks", Networks }, { "card", Card }, { "sort", SortColumn }, { "descending", SortDescending }, { "refused", Refused } };
+            var j = new Json { { "fleet", FleetPassword }, { "networks", Networks }, { "card", Card }, { "column", SortColumn }, { "descending", SortDescending }, { "refused", Refused } };
             File.WriteAllBytes(FileName, ProtectedData.Protect(Encoding.UTF8.GetBytes(Util.ToJson(j)), null, DataProtectionScope.CurrentUser));
         }
     }
