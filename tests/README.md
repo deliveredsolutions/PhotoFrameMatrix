@@ -3,6 +3,8 @@
 - `cd ../frame && cargo test` - unit tests.
 - `sim.py 200 40` - ten real frame processes on ten virtual network ports (root; put the x86-64 build into `bin/photoframe`).
 - `touch.py` - what swipes and taps do, with frames hung three ways. `update_touch.py OLD.img NEW.pfu` - captions after an update, and touch through the kernel's driver.
+- `strangers.py` - devices without the password try to keep the apps away from a frame. `password.py` - gives ten live frames a new password, one of them switched off.
+- `pi_kernel.py OLD.img NEW.pfu DL WORK` - an update to, and life with, the Raspberry Pi's own kernel. Run it whenever `FW` in `os/fetch.sh` changes.
 - `lifecycle.py IMG GOOD.pfu BROKEN.pfu` - the real image in QEMU: first boot, NAS on/off, power cuts, updates, rollback.
 - `failed_update.py OLD.img GOOD.pfu BROKEN.pfu` - updates that do not last: ignored by the Pi, cut off, unable to start. Each must say why.
 - `wifi.py IMG` - joining WPA2, falling back, moving networks, with simulated radios.

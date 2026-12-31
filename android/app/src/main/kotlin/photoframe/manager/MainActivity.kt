@@ -362,12 +362,14 @@ class MainActivity : Activity() {
     private fun askPassword(first: Boolean) {
         val e = EditText(this).apply { setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD; setText(store.password) }
         val c = column(20).apply {
-            addView(label("Enter the same fleet password as in the Windows app (there: Fleet password...). It protects the settings, the stored passwords and updates of all your frames."))
+            addView(label("Enter the same fleet password as in the Windows app (there: Password). It protects the settings, the stored passwords and updates of all your frames."))
             addView(e, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14) })
         }
         form("Fleet password", c, if (first) "Continue" else "Save") {
             if (e.text.length < 8) { message("The fleet password has at least 8 characters."); false }
-            else { store.password = e.text.toString(); store.save(); Fleet.key = null; searching = false; useKey(); takeShared(); true }
+            else { store.password = e.text.toString(); store.save(); Fleet.key = null; searching = false; useKey(); takeShared()
+                if (!Crypto.strong(store.password)) message("Somebody on your network could work out this fleet password by trying many.\n\nThe Windows app can make a safe one and give it to all frames: choose Password there, then \"Make a new one\".")
+                true }
         }
     }
 

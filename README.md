@@ -43,7 +43,7 @@ The frames need no internet access.
 1. In Raspberry Pi Imager choose *Use custom* and pick `photoframe-1.1.0.img.xz`. Say **no** to applying OS customisation settings.
 2. Take the card out and put it back in. Several drives appear. If Windows offers to format one, choose **Cancel**.
 3. Open `PhotoFrameManager.exe`. Windows may warn that the publisher is unknown, because the app is not signed: *More info > Run anyway*.
-4. The first time, choose a fleet password and keep a copy of it.
+4. The first time, the app makes a fleet password. Keep a copy of it.
 5. **Prepare SD card**: name, orientation, panel type, NAS user, Wi-Fi. *Write to SD card*. The form then moves on to the next name.
 6. Eject, insert, switch on. The first start restarts once or twice by itself.
 
@@ -120,7 +120,7 @@ Do not switch the frames off for about two minutes after an update; the update w
 | The *NAS* tile says *Offline* though it is on | Firewall rule for TCP 445 from the frames' VLAN |
 | "NAS refused the username or password" | Check the QNAP user's rights to the share |
 | Same photo on two frames | Client isolation is on, so the frames cannot hear each other |
-| "Uses a different fleet password" | Enter the password used when that card was prepared |
+| "Uses a different fleet password" | Enter the password used when that card was prepared. If the password has just been changed while this frame was off: Windows app, *Password*, and let it have the new one |
 | "No updates: the Pi's bootloader is older..." | The automatic bootloader upgrade failed. Use Raspberry Pi Imager > *Misc utility images > Bootloader* on a spare card |
 | No captions after an update to 1.1.0 | The frame has to look at the photos on the NAS once more. Switch the NAS on and wait a few minutes |
 | "Low power", yellow light | The supply voltage dropped within the last day. Use the official 5.1 V / 3 A supply and a short, thick cable. Low power also makes updates fail |
@@ -136,7 +136,7 @@ Do not switch the frames off for about two minutes after an update; the update w
 - **No duplicates:** a frame claims a photo, and every frame it can reach must agree before it is shown. If a frame cannot be reached, each side only uses photos that a fixed rule assigns to it, so they cannot collide. This needs clearly more photos than frames; about 100 per folder is comfortable. With a handful of photos and no network, a repeat is possible.
 - **Captions:** the date comes from the camera, or from a file name such as `IMG-20190812-WA0003.jpg`. The place is the nearest town within 30 km of the position stored in the photo, looked up in a list on the frame itself; nothing is sent anywhere. Photos without this information have no caption. Town list: GeoNames (geonames.org), CC BY 4.0.
 - **Cache:** photos are scaled to the panel before they are stored, so a 32 GB card holds tens of thousands.
-- **Security:** settings and updates are encrypted and authenticated with the fleet password. The Wi-Fi and NAS passwords are stored readable on the SD card, so use a NAS account that can only read these photos.
+- **Security:** settings and updates are encrypted and authenticated with the fleet password. Use one made by the Windows app: a short one or a word could be worked out by somebody on the frames' network. *Password* in the Windows app changes it on all frames. The Wi-Fi and NAS passwords are stored readable on the SD card, so use a NAS account that can only read these photos.
 - **Card layout:** 1 settings and rescue system, 2 and 3 system A and B, 4 photos.
 - **Old boards:** A/B updates need a Pi bootloader from November 2022 or later. A frame with an older one upgrades it once, with Raspberry Pi's own procedure.
 

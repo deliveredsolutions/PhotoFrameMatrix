@@ -11,12 +11,40 @@ use hmac::{Hmac, Mac};
 use serde_json::Value;
 use sha2::Sha256;
 use std::io::{self, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
+use std::sync::Mutex;
 use std::time::Duration;
 
 pub const PORT: u16 = 47810;
 const MAX_RECORD: usize = 1 << 20;
+/// The first record, which shows that the other side knows the password, is always a short command.
+const MAX_FIRST: usize = 64 << 10;
+
+/// Open connections that have not shown yet that they know the password, oldest first. Anybody on the network can open
+/// one, so they must not be able to keep the apps out: when there are too many, the oldest has to go.
+static STRANGERS: Mutex<Vec<(u64, IpAddr, TcpStream)>> = Mutex::new(Vec::new());
+const STRANGERS_MAX: usize = 24;
+const STRANGERS_PER_ADDRESS: usize = 4;
+/// Connections that know the password.
+static KNOWN: Mutex<usize> = Mutex::new(0);
+const KNOWN_MAX: usize = 8;
+
+fn arrive(id: u64, from: IpAddr, s: &TcpStream) -> io::Result<()> {
+    let mut l = STRANGERS.lock().unwrap();
+    let same = l.iter().filter(|x| x.1 == from).count();
+    let out = if same >= STRANGERS_PER_ADDRESS { l.iter().position(|x| x.1 == from) } else if l.len() >= STRANGERS_MAX { Some(0) } else { None };
+    if let Some(i) = out {
+        let _ = l.remove(i).2.shutdown(Shutdown::Both); // its thread notices and ends
+    }
+    l.push((id, from, s.try_clone()?));
+    Ok(())
+}
+fn forget(id: u64) -> bool {
+    let mut l = STRANGERS.lock().unwrap();
+    let n = l.len();
+    l.retain(|x| x.0 != id);
+    l.len() < n
+}
 
 pub fn hmac(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
     let mut m = <Hmac<Sha256> as Mac>::new_from_slice(key).expect("any key length");
@@ -72,6 +100,16 @@ pub struct Conn {
     s: TcpStream,
     rx: Half,
     tx: Half,
+    id: u64,
+    known: bool,
+}
+
+impl Drop for Conn {
+    fn drop(&mut self) {
+        if self.known {
+            *KNOWN.lock().unwrap() -= 1;
+        }
+    }
 }
 
 /// What arrives: a JSON command, or a piece of an update file.
@@ -81,8 +119,8 @@ pub enum Rec {
 }
 
 impl Conn {
-    fn accept(mut s: TcpStream, key: &[u8; 32]) -> io::Result<Self> {
-        s.set_read_timeout(Some(Duration::from_secs(60)))?;
+    fn accept(mut s: TcpStream, key: &[u8; 32], id: u64) -> io::Result<Self> {
+        s.set_read_timeout(Some(Duration::from_secs(10)))?;
         s.set_write_timeout(Some(Duration::from_secs(30)))?;
         s.set_nodelay(true)?;
         let sn: [u8; 16] = util::random_bytes();
@@ -90,24 +128,41 @@ impl Conn {
         s.write_all(&sn)?;
         let mut cn = [0; 16];
         s.read_exact(&mut cn)?;
-        Ok(Conn { rx: Half::new(key, b"c2s", &sn, &cn), tx: Half::new(key, b"s2c", &sn, &cn), s })
+        Ok(Conn { rx: Half::new(key, b"c2s", &sn, &cn), tx: Half::new(key, b"s2c", &sn, &cn), s, id, known: false })
     }
 
     pub fn recv(&mut self) -> io::Result<Rec> {
         let mut l = [0; 4];
         self.s.read_exact(&mut l)?;
         let n = u32::from_be_bytes(l) as usize;
-        if n > MAX_RECORD {
+        if n > if self.known { MAX_RECORD } else { MAX_FIRST } {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "record too large"));
         }
         let mut b = vec![0; n];
         self.s.read_exact(&mut b)?;
         let mut p = self.rx.open(&b)?;
+        if !self.known {
+            self.welcome()?;
+        }
         match p.first() {
             Some(0) => Ok(Rec::Json(serde_json::from_slice(&p[1..])?)),
             Some(1) => Ok(Rec::Data(p.split_off(1))),
             _ => Err(io::Error::new(io::ErrorKind::InvalidData, "unknown record")),
         }
+    }
+
+    /// The first record was right: this is one of the apps.
+    fn welcome(&mut self) -> io::Result<()> {
+        if !forget(self.id) {
+            return Err(io::ErrorKind::ConnectionAborted.into()); // was just sent away to make room
+        }
+        let mut k = KNOWN.lock().unwrap();
+        if *k >= KNOWN_MAX {
+            return Err(io::Error::other("too many connections"));
+        }
+        *k += 1;
+        self.known = true;
+        self.s.set_read_timeout(Some(Duration::from_secs(60)))
     }
 
     pub fn send(&mut self, v: &Value) -> io::Result<()> {
@@ -129,24 +184,37 @@ pub fn serve(key: impl Fn() -> [u8; 32] + Send + Sync + 'static,
             }
         }
     };
-    static OPEN: AtomicUsize = AtomicUsize::new(0);
     let shared = std::sync::Arc::new((key, handle));
-    for s in l.incoming().flatten() {
-        if OPEN.load(Ordering::SeqCst) >= 8 {
+    let mut id = 0;
+    for s in l.incoming() {
+        let Ok(s) = s else {
+            std::thread::sleep(Duration::from_millis(100)); // for example too many open files
+            continue;
+        };
+        id += 1;
+        let Ok(from) = s.peer_addr() else { continue };
+        if arrive(id, from.ip(), &s).is_err() {
             continue;
         }
-        OPEN.fetch_add(1, Ordering::SeqCst);
         let sh = shared.clone();
-        std::thread::spawn(move || {
-            let r = Conn::accept(s, &sh.0()).and_then(|mut c| (sh.1)(&mut c));
+        let t = std::thread::Builder::new().spawn(move || {
+            let r = Conn::accept(s, &sh.0(), id).and_then(|mut c| (sh.1)(&mut c));
+            forget(id);
             if let Err(e) = r {
                 if e.kind() == io::ErrorKind::PermissionDenied {
-                    crate::log!("management: {e}");
-                    std::thread::sleep(Duration::from_secs(1)); // slows down guessing
+                    // Not every time, or a stranger could push everything else out of the log.
+                    static LAST: Mutex<f64> = Mutex::new(-1e9);
+                    let (mut last, now) = (LAST.lock().unwrap(), util::uptime());
+                    if now - *last > 30.0 {
+                        *last = now;
+                        crate::log!("management: {} from {}", e, from.ip());
+                    }
                 }
             }
-            OPEN.fetch_sub(1, Ordering::SeqCst);
         });
+        if t.is_err() {
+            forget(id);
+        }
     }
 }
 

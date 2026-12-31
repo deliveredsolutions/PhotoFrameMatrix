@@ -37,7 +37,7 @@ jobs:
       - name: Tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates rustc-1.91 cargo-1.91 gcc libc6-dev python3-pil iproute2 procps libheif1 libheif-plugin-libde265
+          apt-get install -y --no-install-recommends ca-certificates rustc-1.91 cargo-1.91 gcc libc6-dev python3-pil python3-cryptography iproute2 procps libheif1 libheif-plugin-libde265
           echo /usr/lib/rust-1.91/bin >> "$GITHUB_PATH"
       - name: Unit tests
         run: cd frame && cargo test --locked
@@ -47,21 +47,28 @@ jobs:
         run: python3 tests/sim.py 200
       - name: Touch
         run: python3 tests/touch.py
+      - name: Strangers on the network
+        run: python3 tests/strangers.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: test-frame, path: tests/bin/photoframe, retention-days: 1 }
 
   windows:
     name: Windows app
+    needs: frame
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    container: { image: "ubuntu:24.04" }
+    container: { image: "ubuntu:24.04", options: --privileged }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - name: Tools
-        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates dotnet-sdk-8.0 mono-devel xvfb xauth fonts-dejavu-core
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates dotnet-sdk-8.0 mono-devel xvfb xauth fonts-dejavu-core python3-pil python3-cryptography iproute2 procps libheif1
       - name: Tests
         run: tests/windows.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: test-frame, path: tests/bin }
+      - name: New password for ten live frames
+        run: chmod +x tests/bin/photoframe && python3 tests/password.py
       - name: Build
         run: mkdir out && manager/build.sh "$PWD/out/PhotoFrameManager.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

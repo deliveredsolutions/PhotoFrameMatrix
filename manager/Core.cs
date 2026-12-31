@@ -33,6 +33,21 @@ namespace PhotoFrameManager
                 return k.GetBytes(32);
         }
 
+        /// A password nobody can guess, such as k4mw-9xqe-pt37-hvc2.
+        public static string NewPassword()
+        {
+            const string abc = "abcdefghjkmnpqrstuvwxyz23456789";
+            // 256 is not a multiple of 31; skip the uneven rest.
+            var c = Random(200).Where(b => b < 248).Take(16).Select(b => abc[b % 31]).ToArray();
+            return string.Join("-", Enumerable.Range(0, 4).Select(i => new string(c, i * 4, 4)));
+        }
+        /// What the frames say to each other lets anybody on their network try out passwords at home, millions a day. So only one
+        /// made by the app, or something really long, is safe.
+        public static bool Strong(string p)
+        {
+            return System.Text.RegularExpressions.Regex.IsMatch(p, "^([a-z2-9]{4}-){3}[a-z2-9]{4}$") && p.Distinct().Count() >= 7 || p.Length >= 20 && p.Distinct().Count() >= 10;
+        }
+
         public static byte[] Hmac(byte[] key, params byte[][] parts)
         {
             using (var h = new HMACSHA256(key)) return h.ComputeHash(parts.SelectMany(p => p).ToArray());
@@ -283,6 +298,17 @@ namespace PhotoFrameManager
 
         public Connection Open(byte[] key) { return new Connection(Ip, Port, key); }
 
+        /// Gives the frame a new fleet password. Null if it has it now, otherwise what went wrong.
+        public string Rekey(byte[] from, byte[] to)
+        {
+            string bad;
+            try { using (var c = Open(from)) c.Command("set_config", new Json { { "set", new Json { { "fleet_key", Util.Hex(to) } } } }); return null; }
+            catch (FrameException e) { bad = e.Message; }
+            // The answer may have been lost after the frame had already changed over.
+            try { using (var c = Open(to)) c.Command("status"); return null; }
+            catch (FrameException) { return bad; }
+        }
+
         public void Refresh(byte[] key)
         {
             using (var c = Open(key)) Status = (Json)c.Command("status");
@@ -418,6 +444,8 @@ namespace PhotoFrameManager
     public class Store
     {
         public string FleetPassword = "";
+        /// While a new password is being given to the frames: the one before, which some of them may still have.
+        public string OldPassword = "";
         public string Networks = "";
         public int SortColumn;
         public bool SortDescending;
@@ -443,7 +471,7 @@ namespace PhotoFrameManager
             {
                 var b = ProtectedData.Unprotect(File.ReadAllBytes(FileName), null, DataProtectionScope.CurrentUser);
                 var j = (Json)Util.FromJson(Encoding.UTF8.GetString(b));
-                s.FleetPassword = Util.Str(j, "fleet"); s.Networks = Util.Str(j, "networks"); s.Card = Util.Obj(j, "card");
+                s.FleetPassword = Util.Str(j, "fleet"); s.OldPassword = Util.Str(j, "fleet_old"); s.Networks = Util.Str(j, "networks"); s.Card = Util.Obj(j, "card");
                 int old;
                 if (!int.TryParse(Util.Str(j, "column"), out s.SortColumn) && int.TryParse(Util.Str(j, "sort"), out old) && old >= 0 && old < 8)
                     s.SortColumn = new[] { 0, 0, 1, 2, 3, 0, 4, 5 }[old]; // up to 1.3 there were columns for the orientation and the NAS
@@ -455,8 +483,11 @@ namespace PhotoFrameManager
 
         public void Save()
         {
-            var j = new Json { { "fleet", FleetPassword }, { "networks", Networks }, { "card", Card }, { "column", SortColumn }, { "descending", SortDescending }, { "refused", Refused } };
-            File.WriteAllBytes(FileName, ProtectedData.Protect(Encoding.UTF8.GetBytes(Util.ToJson(j)), null, DataProtectionScope.CurrentUser));
+            var j = new Json { { "fleet", FleetPassword }, { "fleet_old", OldPassword }, { "networks", Networks }, { "card", Card }, { "column", SortColumn }, { "descending", SortDescending }, { "refused", Refused } };
+            // Never half a file: it may hold the only copy of the password.
+            var part = FileName + ".part";
+            File.WriteAllBytes(part, ProtectedData.Protect(Encoding.UTF8.GetBytes(Util.ToJson(j)), null, DataProtectionScope.CurrentUser));
+            if (File.Exists(FileName)) File.Replace(part, FileName, null); else File.Move(part, FileName);
         }
     }
 }
