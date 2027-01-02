@@ -264,10 +264,14 @@ namespace PhotoFrameManager
         }
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; int x = Ui.Px(18), w = Width - 2 * x;
-            Theme.Write(g, head, Theme.Small, Theme.Faint, new Rectangle(x, Ui.Px(14), w, Ui.Px(20)));
-            Theme.Write(g, big, Theme.Big, Theme.Text, new Rectangle(x - Ui.Px(3), Ui.Px(34), w + Ui.Px(6), Ui.Px(42)), TextFormatFlags.SingleLine);
-            Theme.Write(g, note, Theme.Small, Theme.Faint, new Rectangle(x, Ui.Px(78), w, Ui.Px(38)), TextFormatFlags.WordBreak);
+            var g = e.Graphics; int x = Ui.Px(14), w = Width - 2 * x, top = Ui.Px(78);
+            Theme.Write(g, head, Theme.Small, Theme.Faint, new Rectangle(x, Ui.Px(14), w, Ui.Px(20)), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            // A smaller figure is better than half of one.
+            var font = Theme.Big; float size = font.Size;
+            while (Theme.Width(big, font) > w && size > Theme.Big.Size / 2) { if (font != Theme.Big) font.Dispose(); size -= 1; font = new Font(Theme.Big.FontFamily, size, Theme.Big.Style); }
+            Theme.Write(g, big, font, Theme.Text, new Rectangle(x, Ui.Px(34), w, Ui.Px(42)), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter);
+            if (font != Theme.Big) font.Dispose();
+            Theme.Write(g, note, Theme.Small, Theme.Faint, new Rectangle(x, top, w, Height - Ui.Px(part < 0 ? 10 : 26) - top), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
             if (part < 0) return;
             var bar = new RectangleF(x, Height - Ui.Px(22), w, Ui.Px(6));
             Theme.Fill(g, bar, bar.Height, Theme.Line);
@@ -289,6 +293,12 @@ namespace PhotoFrameManager
             bars = b; AccessibleName = "Temperature: " + string.Join(", ", b.Select(x => x.Name + " " + x.Value.ToString("0") + " degrees")); Invalidate();
         }
         float Step { get { return (Width - Ui.Px(36)) / (float)Math.Max(1, bars.Count); } }
+        /// What tells the frames apart: of "Frame 1" and "Frame 2" only the number.
+        public static List<string> Short(List<string> names)
+        {
+            var first = names.Count < 2 ? "" : names[0].Substring(0, names[0].LastIndexOf(' ') + 1);
+            return first != "" && names.All(n => n.StartsWith(first) && n.Length > first.Length) ? names.Select(n => n.Substring(first.Length)).ToList() : names;
+        }
         int At(int x) { int i = (int)Math.Floor((x - Ui.Px(18)) / Step); return i >= 0 && i < bars.Count ? i : -1; }
         protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); int i = At(e.X); if (i != over) { over = i; Cursor = i < 0 ? Cursors.Default : Cursors.Hand; Invalidate(); } }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); over = -1; Invalidate(); }
@@ -300,6 +310,7 @@ namespace PhotoFrameManager
             Theme.Write(g, "Temperature of the frames", Theme.Bold, Theme.Text, new Rectangle(x0, Ui.Px(12), Width - 2 * x0, Ui.Px(22)));
             if (bars.Count == 0) { Theme.Write(g, "Shown once frames have been found.", Theme.Small, pale, new Rectangle(x0, Ui.Px(38), Width - 2 * x0, Ui.Px(22))); return; }
             float top = Ui.Px(56), floor = Height - Ui.Px(28), step = Step, w = Math.Min(step * 0.56f, Ui.Px(30));
+            var names = Short(bars.Select(b => b.Name).ToList());
             // From 20 degrees, about room temperature, to 90, where the Pi slows down.
             for (int i = 0; i < bars.Count; i++)
             {
@@ -308,7 +319,7 @@ namespace PhotoFrameManager
                 Theme.Fill(g, new RectangleF(mid - w / 2, floor - h, w, h), Ui.Px(8), b.Hot ? Theme.Warn : strong ? Color.White : Color.FromArgb(132, 158, 255));
                 var t = new Rectangle((int)(mid - step / 2), 0, (int)step, Ui.Px(18));
                 t.Y = (int)(floor - h) - Ui.Px(19); Theme.Write(g, b.Value.ToString("0") + "°", Theme.Small, strong ? Color.White : pale, t, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
-                t.Y = (int)floor + Ui.Px(5); Theme.Write(g, Theme.Fit(b.Name, Theme.Small, t.Width - Ui.Px(1)), Theme.Small, strong ? Color.White : pale, t, TextFormatFlags.HorizontalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                t.Y = (int)floor + Ui.Px(5); Theme.Write(g, Theme.Fit(names[i], Theme.Small, t.Width - Ui.Px(1)), Theme.Small, strong ? Color.White : pale, t, TextFormatFlags.HorizontalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
             }
         }
     }

@@ -31,6 +31,8 @@ fun main(a: Array<String>) = Thread {
     same("no photos", repl("photos", "0"), "UNHEALTHY No photos yet. 54 photos, 0 new")
     same("panel", h(""","panel_problem":"The panel does not answer""""), "UNHEALTHY The panel does not answer. 54 photos, 0 new")
     same("failed update", repl("last_update", "\"update to 2 failed; went back to 1\""), "UNHEALTHY Update to 2 failed; went back to 1. 54 photos, 0 new")
+    same("supply voltage", listOf("", ""","power_dips":0,"power_last_secs":null""", ""","power_dips":1,"power_last_secs":1""", ""","power_dips":3,"power_last_secs":90""").map { x -> frame("x", "x", "", "", "{$ok$x}").supply { "$it s" } },
+        listOf("", "Fine, never below 4.63 V", "Too low now, below 4.63 V", "Too low 3 times, last 90 s ago"))
     same("copying", JSONObject("{$ok}").put("syncing", true).put("sync_progress", org.json.JSONArray("[2,9]")).toString().let { frame("x", "x", "", "", it).statusText() }, "Copying photo 3 of 9")
     for ((text, want) in listOf("NAS 10.10.1.254 is offline" to "HEALTHY", "NAS refused the username or password" to "UNHEALTHY"))
         same(text, frame("x", "x", "", "", JSONObject("{$ok}").put("nas_online", false).put("sync", text).toString()).health.toString(), want)

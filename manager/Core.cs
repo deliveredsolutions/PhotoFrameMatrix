@@ -20,6 +20,8 @@ namespace PhotoFrameManager
 
     public static class Util
     {
+        public static string Ago(double secs) { return secs < 5400 ? Math.Max(1, Math.Round(secs / 60)) + " min" : secs < 172800 ? Math.Round(secs / 3600) + " hours" : Math.Round(secs / 86400) + " days"; }
+
         static JavaScriptSerializer Ser() { return new JavaScriptSerializer { MaxJsonLength = 16 << 20 }; }
         public static string ToJson(object o) { return Ser().Serialize(o); }
         public static object FromJson(string s) { return Ser().DeserializeObject(s); }
@@ -237,6 +239,17 @@ namespace PhotoFrameManager
         }
 
         /// A dip within the last day. A frame restarted since then starts counting anew.
+        /// The Pi cannot measure its supply voltage, only notice when it is below about 4.63 V. Empty if the frame does not say.
+        public string Supply(bool brief)
+        {
+            double dips, ago;
+            if (!double.TryParse(Util.Str(Status, "power_dips"), out dips)) return "";
+            if (dips < 1) return brief ? "OK" : "Fine, never below 4.63 V";
+            if (!double.TryParse(Util.Str(Status, "power_last_secs"), out ago)) ago = double.NaN;
+            if (ago <= 3) return brief ? "Low now" : "Too low now, below 4.63 V";
+            return brief ? dips + (dips == 1 ? " dip" : " dips") : "Too low " + (dips == 1 ? "once" : dips + " times") + (double.IsNaN(ago) ? "" : ", last " + Util.Ago(ago) + " ago");
+        }
+
         public bool LowPower
         {
             get

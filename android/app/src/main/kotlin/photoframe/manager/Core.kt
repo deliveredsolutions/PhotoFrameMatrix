@@ -217,6 +217,18 @@ class Frame(val id: String) {
         throw FrameException("The frame did not come back after the update. Switch it off and on again: it then starts the previous version.")
     }
 
+    /** The Pi cannot measure its supply voltage, only notice when it is below about 4.63 V. Empty if the frame does not say. */
+    fun supply(ago: (Long) -> String): String {
+        val dips = status?.optInt("power_dips", -1) ?: -1
+        val last = status?.optLong("power_last_secs", -1) ?: -1
+        return when {
+            dips < 0 -> ""
+            dips == 0 -> "Fine, never below 4.63 V"
+            last in 0..3 -> "Too low now, below 4.63 V"
+            else -> "Too low " + (if (dips == 1) "once" else "$dips times") + if (last < 0) "" else ", last ${ago(last)} ago"
+        }
+    }
+
     /** A dip within the last day. A frame restarted since then starts counting anew. */
     val lowPower: Boolean get() { val s = status ?: return false; return s.optInt("power_dips") > 0 && s.optInt("power_last_secs", 86400) < 86400 }
 

@@ -454,7 +454,7 @@ namespace PhotoFrameManager
         ListViewItem under;
         readonly List<Button> needSelection = new List<Button>();
         readonly Timer timer = new Timer { Interval = 5000 };
-        public const int StatusColumn = 5;
+        public const int ShowingColumn = 4, StatusColumn = 5, PowerColumn = 6;
         readonly RowOrder order = new RowOrder();
         byte[] key;
         bool searching, polling, rolling, asking;
@@ -469,19 +469,21 @@ namespace PhotoFrameManager
             Theme.TitleBar(this);
             var area = Screen.PrimaryScreen.WorkingArea;
             ClientSize = new Size(Math.Min(Ui.Px(1440), area.Width - Ui.Px(40)), Math.Min(Ui.Px(820), area.Height - Ui.Px(60))); MinimumSize = new Size(Ui.Px(760), Ui.Px(480)); StartPosition = FormStartPosition.CenterScreen;
-            foreach (var c in new[] { "Name:170", "Address:105", "Version:75", "Photos:75", "Now showing:130", "Status:240" })
+            foreach (var c in new[] { "Name:150", "Address:105", "Version:68", "Photos:68", "Now showing:130", "Status:240", "Power:72" })
                 list.Columns.Add(c.Split(':')[0], Ui.Px(int.Parse(c.Split(':')[1])));
+            // Last in the list, so that a stored sorting order keeps its meaning, but shown before the file name.
+            list.Columns[PowerColumn].DisplayIndex = ShowingColumn;
             // The only way to give a list like this taller rows.
             list.SmallImageList = new ImageList { ImageSize = new Size(1, Ui.Px(38)) };
             Theme.Scrollbars(list);
-            // The status column takes whatever width is left; where that is little, "Now showing" gives some up.
+            // The status column takes whatever width is left; where that is little, "Now showing" gives some up, or all.
             list.ClientSizeChanged += (s, e) =>
             {
-                int used = 0, n = list.Columns.Count;
-                for (int i = 0; i < n - 2; i++) used += list.Columns[i].Width;
-                int rest = list.ClientSize.Width - used, show = rest < Ui.Px(400) ? Ui.Px(95) : rest > Ui.Px(560) ? Ui.Px(170) : Ui.Px(130), w = Math.Max(Ui.Px(200), rest - show);
-                if (list.Columns[n - 2].Width != show) list.Columns[n - 2].Width = show;
-                if (list.Columns[n - 1].Width != w) list.Columns[n - 1].Width = w;
+                ColumnHeader showing = list.Columns[ShowingColumn], status = list.Columns[StatusColumn];
+                int rest = list.ClientSize.Width - list.Columns.Cast<ColumnHeader>().Where(c => c != showing && c != status).Sum(c => c.Width);
+                int show = rest < Ui.Px(280) ? 0 : rest < Ui.Px(400) ? Ui.Px(95) : rest > Ui.Px(560) ? Ui.Px(170) : Ui.Px(130), w = Math.Max(Ui.Px(130), rest - show);
+                if (showing.Width != show) showing.Width = show;
+                if (status.Width != w) status.Width = w;
             };
             list.OwnerDraw = true; list.ShowItemToolTips = true;
             // Protected in ListView, but the only way to redraw without flicker.
@@ -527,7 +529,14 @@ namespace PhotoFrameManager
             updateAll = Ui.Button("", (s, e) => UpdateAll(), Look.Primary); updateAll.Visible = false; top.Controls.Add(updateAll);
 
             var cards = new TableLayoutPanel { Dock = DockStyle.Fill, Height = Ui.Px(150), ColumnCount = 5, RowCount = 1, Margin = new Padding(0, 0, 0, Ui.Px(14)) };
-            foreach (var w in new[] { 15f, 15f, 15f, 16f, 39f }) cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, w));
+            for (int i = 0; i < 4; i++) cards.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Ui.Px(142)));
+            cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            // The words in the first four need their room; the bars make do with what is left.
+            cards.ClientSizeChanged += (s, e) =>
+            {
+                int w = Math.Max(Ui.Px(142), Math.Min(Ui.Px(190), cards.ClientSize.Width * 16 / 100));
+                for (int i = 0; i < 4; i++) if ((int)cards.ColumnStyles[i].Width != w) cards.ColumnStyles[i].Width = w;
+            };
             foreach (var c in new Control[] { online, attention, photos, nas, heat }) { c.Dock = DockStyle.Fill; c.Margin = new Padding(0, 0, c == heat ? 0 : Ui.Px(14), 0); cards.Controls.Add(c); }
             heat.Picked += f => { foreach (ListViewItem i in list.Items) { i.Selected = i.Tag == f; if (i.Selected) i.EnsureVisible(); } list.Focus(); };
 
@@ -546,7 +555,7 @@ namespace PhotoFrameManager
 
             var middle = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(Ui.Px(18), Ui.Px(16), Ui.Px(18), Ui.Px(10)), ColumnCount = 1 };
             middle.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            var figures = new RowStyle(SizeType.Absolute, Ui.Px(164));
+            var figures = new RowStyle(SizeType.Absolute, Ui.Px(176));
             foreach (var h in new[] { new RowStyle(SizeType.AutoSize), figures, new RowStyle(SizeType.Percent, 100), new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize) }) middle.RowStyles.Add(h);
             foreach (var c in new Control[] { top, cards, table, bottom, state }) middle.Controls.Add(c);
 
@@ -561,7 +570,7 @@ namespace PhotoFrameManager
             {
                 bool wide = ClientSize.Width >= Ui.Px(1240), high = ClientSize.Height >= Ui.Px(600);
                 panel.Width = wide ? Ui.Px(300) : 0; details.Visible = wide;
-                figures.Height = high ? Ui.Px(164) : 0; cards.Visible = high;
+                figures.Height = high ? Ui.Px(176) : 0; cards.Visible = high;
             };
             arrange(); ClientSizeChanged += (s, e) => arrange();
             Buttons();
@@ -719,8 +728,6 @@ namespace PhotoFrameManager
             return double.TryParse(Util.Str(j, k), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) ? d : double.NaN;
         }
 
-        static string Ago(double secs) { return secs < 5400 ? Math.Max(1, Math.Round(secs / 60)) + " min" : secs < 172800 ? Math.Round(secs / 3600) + " hours" : Math.Round(secs / 86400) + " days"; }
-
         /// The figures above the list, and the details beside it.
         void Overview()
         {
@@ -748,11 +755,11 @@ namespace PhotoFrameManager
             if (st != null && one.Note == "")
             {
                 row("Now showing", Util.Str(st, "showing"));
-                double t = Number(st, "temperature"), up = Number(st, "uptime_secs"), free = Number(st, "free_mb"), dips = Number(st, "power_dips"), signal = Number(st, "signal");
+                double t = Number(st, "temperature"), up = Number(st, "uptime_secs"), free = Number(st, "free_mb"), signal = Number(st, "signal");
                 row("Temperature", double.IsNaN(t) ? "" : t.ToString("0") + " °C");
-                row("Power", double.IsNaN(dips) ? "" : dips == 0 ? "Fine since it was switched on" : dips == 1 ? "Dropped once" : "Dropped " + dips + " times");
+                row("Supply voltage", one.Supply(false));
                 row("Wi-Fi", Util.Str(st, "ssid") + (double.IsNaN(signal) || signal >= 0 ? "" : "  (" + signal + " dBm)"));
-                row("Switched on for", double.IsNaN(up) ? "" : Ago(up));
+                row("Switched on for", double.IsNaN(up) ? "" : Util.Ago(up));
                 row("Free on the SD card", double.IsNaN(free) ? "" : free >= 1024 ? (free / 1024).ToString("0.0") + " GB" : free + " MB");
             }
             row("Address", one.Ip);
@@ -787,8 +794,8 @@ namespace PhotoFrameManager
             foreach (var f in frames.Values)
             {
                 var i = list.Items.Cast<ListViewItem>().FirstOrDefault(x => x.Tag == f);
-                if (i == null) { i = new ListViewItem(new string[6]) { Tag = f }; list.Items.Add(i); }
-                var v = new[] { f.Name, f.Ip, f.Version, Util.Str(f.Status, "photos"), Util.Str(f.Status, "showing").Split('/').Last(), f.StatusText() };
+                if (i == null) { i = new ListViewItem(new string[7]) { Tag = f }; list.Items.Add(i); }
+                var v = new[] { f.Name, f.Ip, f.Version, Util.Str(f.Status, "photos"), Util.Str(f.Status, "showing").Split('/').Last(), f.StatusText(), f.Note == "" ? f.Supply(true) : "" };
                 for (int c = 0; c < v.Length; c++) if (i.SubItems[c].Text != v[c]) i.SubItems[c].Text = v[c];
                 if (i.ToolTipText != f.Orientation) { i.ToolTipText = f.Orientation; list.Invalidate(i.Bounds); }
                 if (f.Health != f.Drawn) { f.Drawn = f.Health; list.Invalidate(i.Bounds); }

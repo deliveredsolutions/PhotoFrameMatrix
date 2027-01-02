@@ -130,6 +130,7 @@ Do not switch the frames off for about two minutes after an update; the update w
 | "No updates: the Pi's bootloader is older..." | The automatic bootloader upgrade failed. Use Raspberry Pi Imager > *Misc utility images > Bootloader* on a spare card |
 | No captions after an update to 1.1.0 | The frame has to look at the photos on the NAS once more. Switch the NAS on and wait a few minutes |
 | "Low power", yellow light | The supply voltage dropped within the last day. Use the official 5.1 V / 3 A supply and a short, thick cable. Low power also makes updates fail |
+| How many volts does a frame get? | A Pi 4 cannot measure that; it only notices when the supply falls below about 4.63 V. *Power* in the Windows list, and *Supply voltage* in a frame's details, show whether and when that happened since the frame was switched on. For the real value, measure between pins 2 and 6 of the Pi with a multimeter |
 | "Update to ... failed" | *Log* has a part *The update that did not last*, with the new version's own log. "Never started" means that the Pi did not get as far as the new system |
 | Swipes do nothing or go the wrong way | *Log* has a line for every swipe and says how it was understood |
 | A few photos missing | *Log* lists files that could not be read |
