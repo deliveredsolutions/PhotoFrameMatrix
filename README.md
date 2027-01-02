@@ -8,8 +8,9 @@ Ten Raspberry Pi 4 photo frames, kept in step without a server.
 | `PhotoFrameManager.exe` | Windows app: prepares cards, finds frames, changes settings, installs updates |
 | `PhotoFrames.apk` | Android app with the same functions, plus sending photos to the NAS. Android 8 or newer |
 | `photoframe-1.1.0.pfu` | The same version as an update file. Not needed for the first installation |
+| `photoframe-...-card.zip` | The same version for copying onto a card by hand |
 
-> **Known issue:** on the first real Pi, an update to 1.1.0 over the network went back to the old version. A weak power supply is suspected. From 1.3.0 on, *Log* shows why an update did not last.
+> **Frames with version 1.4.1 or older cannot install updates over the network:** the upload reaches 100 %, then "The connection was lost". Update them once through the SD card, see *Update a card on a PC*. From 1.4.2 on, updates over the network work.
 
 > `10.10.1.254` is the built-in default for the NAS. Enter your own folder when preparing a card.
 
@@ -105,6 +106,11 @@ From Gallery or Google Photos: *Share*, then *Add to photo frames*.
 - **Android:** tap *Update this app*. The first time, Android asks you to allow the app to install updates. On Samsung phones *Auto Blocker* must be off.
 
 **The frames** never update by themselves, and need no internet access. When a frame is behind the published version, both apps offer *Update ... frames*. The app downloads the update and passes it on. One frame goes first; the others follow only if that worked. Frames that are switched off are left out and named.
+
+**Update a card on a PC.** Needed once for frames with 1.4.1 or older. Settings and photos stay.
+1. Unpack `photoframe-<version>-card.zip` on the PC. Switch the frame off and put its card into the PC. If Windows offers to format something, cancel.
+2. Two drives are called *FRAME-SYS*. Copy everything from the unpacked folder onto the first one and replace the files there. Leave the second one alone: it still holds the old version.
+3. Eject the card, put it back and switch the frame on. If the app still shows the old version, do the same with the second drive.
 
 *Install update* takes a `.pfu` file instead, for instance from a draft release. Frames are updated one at a time. Each writes the new version next to the old one, starts it on trial, and keeps it only if picture and network work. Otherwise, or if power is cut, the old version returns. If one frame fails, the rest are not touched.
 

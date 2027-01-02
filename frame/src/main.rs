@@ -1,3 +1,7 @@
+// The Pi 4 has no crypto instructions. With them the program would end in the middle of an update.
+#[cfg(all(target_arch = "aarch64", target_os = "linux", any(target_feature = "aes", target_feature = "sha2")))]
+compile_error!("built for a processor with crypto instructions, which the Pi 4 is not: see .cargo/config.toml");
+
 mod config;
 mod coord;
 mod display;
