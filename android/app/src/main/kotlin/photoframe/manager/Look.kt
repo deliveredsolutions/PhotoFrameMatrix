@@ -147,7 +147,7 @@ fun Context.details(f: Frame): View = column().apply {
     fun fact(k: String, v: String?) { if (!v.isNullOrBlank()) facts += k to v }
     if (s != null && f.note == "") {
         fact("Temperature", s.number("temperature")?.let { "${Math.round(it)} °C" })
-        fact("Power", s.number("power_dips")?.toInt()?.let { if (it == 0) "Fine" else if (it == 1) "Dropped once" else "Dropped $it times" })
+        fact("Supply voltage", f.supply { ago(it) })
         fact("Wi-Fi", s.text("ssid") + (s.number("signal")?.toInt()?.takeIf { it < 0 }?.let { " ($it dBm)" } ?: ""))
         fact("Switched on for", s.number("uptime_secs")?.let { ago(it.toLong()) })
         fact("Free on the SD card", s.number("free_mb")?.let { if (it >= 1024) "%.1f GB".format(java.util.Locale.ROOT, it / 1024) else "${it.toInt()} MB" })
