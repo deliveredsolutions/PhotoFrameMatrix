@@ -62,7 +62,7 @@ fun run(pfu: String) {
     call(a, "onCreate", null); call(a, "onStart")
     check("first start asks for the fleet password", top().title == "Fleet password")
     ui { edits()[0].setText("short") }; press("Continue"); check("too short is refused, form stays", "8 characters" in top().message && Dialog.open.size == 2); press("OK")
-    ui { edits()[0].setText("test fleet") }; press("Continue")
+    ui { edits()[0].setText("test fleet") }; press("Continue"); check("a password that can be guessed is pointed out", ui { top().message.toString() }.contains("trying many"), ui { top().message }); press("OK")
     until("frames found") { Fleet.frames.size == 10 && Fleet.frames.values.all { it.status != null } }
     until("rows drawn") { list(a).a.count == 10 }
     var r = rows(a); check("ten frames in order of name", r.map { it[1] } == r.map { it[1] }.sorted(), r[0])
@@ -124,7 +124,7 @@ fun run(pfu: String) {
     ProcessBuilder("sh", "-c", "ip netns pids f3 | xargs kill -9").start().waitFor()
     until("switched-off frame turns red", 30) { Fleet.frames.values.first { it.name == "Lounge" }.health == Health.UNREACHABLE }; menu(a, "Sort by"); pick("Status")
     Thread.sleep(300); check("red first, with reason", rows(a)[0].let { it[0] == "Not reachable" && it[1] == "Lounge" && "switched off" in it[2] }, rows(a)[0])
-    menu(a, "Fleet password"); ui { edits()[0].setText("something else") }; press("Save"); until("other password", 25) { Fleet.frames.values.count { !it.keyOk } == 9 }; check("wrong fleet password shows", rows(a).count { "different fleet password" in it[2] } == 9)
+    menu(a, "Fleet password"); ui { edits()[0].setText("k4mw-9xqe-pt37-hvc2") }; press("Save"); check("a safe one is not", Dialog.open.isEmpty()); until("other password", 25) { Fleet.frames.values.count { !it.keyOk } == 9 }; check("wrong fleet password shows", rows(a).count { "different fleet password" in it[2] } == 9)
 }
 
 fun jpeg(w: Int, h: Int, turn: Int = 0): File { // `turn` is the EXIF orientation, as phones write it

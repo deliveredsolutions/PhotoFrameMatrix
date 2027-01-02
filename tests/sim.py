@@ -14,7 +14,7 @@ def cleanup():
     sh("ip link del pfbr", True)
 
 def setup(photos):
-    cleanup(); shutil.rmtree(W, ignore_errors=True); os.makedirs(W + "/nas")
+    cleanup(); time.sleep(1); shutil.rmtree(W, ignore_errors=True); os.makedirs(W + "/nas")
     random.seed(1)
     for i in range(photos):
         Image.new("RGB", (400, 250), tuple(random.randrange(256) for _ in "rgb")).save(f"{W}/nas/p{i:03}.jpg")

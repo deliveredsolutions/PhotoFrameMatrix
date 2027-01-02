@@ -4,7 +4,7 @@
 set -e
 # Raspberry Pi's kernel, boot firmware and Wi-Fi firmware are pinned to the versions that ran on real frames, so that a
 # new build never brings a new kernel by surprise. To move on, set these to newer commits and try one frame first.
-FW=12eeaa12865869b07db760f4bbb7507ec6f1976c   # raspberrypi/firmware, branch stable
+FW=5ae53961ff9a22870b45df22d8461469aedc939f   # raspberrypi/firmware, branch master: Linux 6.18.71 (its branch stable stands still since June 2026)
 NF=c91cd2804cf7463aab913e7247c176049f16bbd6   # RPi-Distro/firmware-nonfree, branch bookworm
 EE=21f50c3f080d2429ecb0d29f5a428ebb6c234dc8   # raspberrypi/rpi-eeprom
 at() {  # REPOSITORY COMMIT FOLDER: that commit without its history or files

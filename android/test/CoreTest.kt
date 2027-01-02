@@ -35,6 +35,7 @@ fun main(a: Array<String>) = Thread {
     for ((text, want) in listOf("NAS 10.10.1.254 is offline" to "HEALTHY", "NAS refused the username or password" to "UNHEALTHY"))
         same(text, frame("x", "x", "", "", JSONObject("{$ok}").put("nas_online", false).put("sync", text).toString()).health.toString(), want)
     fun n(online: Boolean?, sync: String) = frame("n", "N$online", "", "", JSONObject("{$ok}").put("nas_online", online ?: JSONObject.NULL).put("sync", sync).toString())
+    same("strong passwords", listOf("k4mw-9xqe-pt37-hvc2", "correct horse battery staple", "photoframes", "aaaa-aaaa-aaaa-aaaa", "Summer2026!").map { Crypto.strong(it) }, listOf(true, true, false, false, false))
     same("NAS off is not in the status", n(false, "NAS 10.10.1.254 is offline").statusText(), "OK")
     val off = n(false, "the NAS stopped responding"); val on = n(true, "x")
     same("NAS in one place", listOf(listOf(on, on), listOf(off, off), listOf(on, off, on), listOf(on, n(false, "NAS refused the username or password")), listOf(n(null, "x"))).map { l -> Frame.nas(l).let { it.word + ": " + it.note } },

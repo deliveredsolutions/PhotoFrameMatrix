@@ -43,7 +43,7 @@ def scroll_to(text): # the names are also in the chart at the top, in small lett
 print(adb("install", "-r", APK)); adb("logcat", "-c")
 adb("shell", "am", "start", "-n", f"{P}/.MainActivity")
 find("Fleet password", 60); shot("password")
-write("test fleet"); tap("Continue"); find("No frames found", 60, exact=False)
+write("test fleet"); tap("Continue"); shot("weak"); tap("OK"); find("No frames found", 60, exact=False)
 shot("empty")
 tap("More options"); shot("menu"); tap("Networks to search...")
 write("10.99.0.0/28"); tap("Search", last=True); find("10 frames found", 40, exact=False)

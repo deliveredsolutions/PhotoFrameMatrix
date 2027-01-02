@@ -26,6 +26,9 @@ import javax.crypto.spec.SecretKeySpec
 class FrameException(message: String) : Exception(message)
 
 object Crypto {
+    /** Only a password made by the Windows app, or something really long, withstands trying many. The same rule as Util.Strong there. */
+    fun strong(p: String) = Regex("([a-z2-9]{4}-){3}[a-z2-9]{4}").matches(p) && p.toSet().size >= 7 || p.length >= 20 && p.toSet().size >= 10
+
     private val random = SecureRandom()
     fun random(n: Int) = ByteArray(n).also { random.nextBytes(it) }
     fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it.toInt() and 255) }

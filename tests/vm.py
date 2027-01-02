@@ -1,6 +1,6 @@
 """Boots the real system image in an emulator. QEMU has no Pi 4 bootloader, so this file plays
 its part: it reads autoboot.txt, honours the one-shot 'tryboot' flag, and starts the RAM disk
-of the chosen partition. Only the kernel differs (a generic one with emulator drivers)."""
+of the chosen partition. The kernel is a generic one with emulator drivers, or the Raspberry Pi's own (pi_kernel.py), without a screen."""
 import hashlib, hmac, json, os, re, shutil, socket, struct, subprocess, time
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 QK = os.environ.get("PF_QEMU_KERNEL", os.path.expanduser("~/pf-qemu")); W = "/tmp/pfvm"; MB = 1 << 20
@@ -34,11 +34,12 @@ class VM:
         s.mark = os.path.getsize(s.log); s.boots += 1
         q = s.d + "/qmp"; 
         if os.path.exists(q): os.remove(q)
+        pi = os.path.exists(QK + "/pi"); bus = "device" if pi else "pci"  # the Pi's kernel has no PCI drivers for the emulator
         s.p = subprocess.Popen(["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a72", "-smp", "2", "-m", "1024", "-no-reboot",
             "-kernel", QK + "/vmlinuz.gz", "-initrd", s.d + "/initrd", "-append", cmd,
-            "-drive", f"file={s.disk},format=raw,if=none,id=d,cache=writeback", "-device", "virtio-blk-pci,drive=d",
-            "-netdev", f"user,id=n,hostfwd=tcp:127.0.0.1:{s.port}-:47810,hostfwd=udp:127.0.0.1:{s.port}-:47800", "-device", "virtio-net-pci,netdev=n",
-            "-device", f"virtio-gpu-pci,xres={s.res[0]},yres={s.res[1]}", "-device", "virtio-multitouch-pci", "-device", "i6300esb", "-action", "watchdog=reset",
+            "-drive", f"file={s.disk},format=raw,if=none,id=d,cache=writeback", "-device", f"virtio-blk-{bus},drive=d",
+            "-netdev", f"user,id=n,hostfwd=tcp:127.0.0.1:{s.port}-:47810,hostfwd=udp:127.0.0.1:{s.port}-:47800", "-device", f"virtio-net-{bus},netdev=n",
+            *([] if pi else ["-device", f"virtio-gpu-pci,xres={s.res[0]},yres={s.res[1]}", "-device", "virtio-multitouch-pci", "-device", "i6300esb", "-action", "watchdog=reset"]),
             "-display", "none", "-serial", "file:" + s.d + "/serial", "-qmp", f"unix:{q},server,nowait"], stderr=open(s.d + "/qemu-err", "w"))
         s.t0 = time.time(); return s
     def text(s):
@@ -130,7 +131,7 @@ def nas(root, user="frames", pw='p,a "ss\\1'):
 """)
     subprocess.run(["useradd", "-M", user], stderr=subprocess.DEVNULL)
     subprocess.run(["smbpasswd", "-c", d + "/smb.conf", "-s", "-a", user], input=f"{pw}\n{pw}\n", text=True, check=True, stdout=subprocess.DEVNULL)
-    return subprocess.Popen(["smbd", "-F", "--no-process-group", "-s", d + "/smb.conf"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return subprocess.Popen(["smbd", "-F", "--no-process-group", "-s", d + "/smb.conf"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 def nas_off(p):
     subprocess.run(["pkill", "-9", "smbd"]); p.wait()

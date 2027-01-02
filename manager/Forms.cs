@@ -94,12 +94,14 @@ namespace PhotoFrameManager
     /// A message or a question.
     class MessageForm : Form
     {
-        public MessageForm(string text, bool question)
+        /// `other`: a third choice, answered as DialogResult.No.
+        public MessageForm(string text, bool question, string ok = "OK", string other = null)
         {
             Ui.Dialog(this, "Photo Frame Manager");
             var t = new TableLayoutPanel { ColumnCount = 1 };
             t.Controls.Add(new Label { Text = text, AutoSize = true, Tag = "wrap", UseMnemonic = false, Margin = new Padding(0, 0, 0, 4) });
-            var b = Ui.Buttons(this, "OK", () => DialogResult = DialogResult.OK);
+            var b = Ui.Buttons(this, ok, () => DialogResult = DialogResult.OK);
+            if (other != null) { var o = Ui.Button(other, (s, e) => DialogResult = DialogResult.No); b.Controls[1].Margin = new Padding(8, 0, 0, 0); o.Margin = Padding.Empty; b.Controls.Add(o); }
             if (!question) { b.Controls.RemoveAt(0); CancelButton = AcceptButton; }
             Ui.Fill(this, t, Ui.Px(520), b);
             MinimumSize = Size.Empty;
@@ -251,14 +253,17 @@ namespace PhotoFrameManager
             var t = new TableLayoutPanel { ColumnCount = 1 };
             t.Controls.Add(Ui.Hint("One password for all your frames. It goes onto every SD card you prepare and protects the settings, the stored " +
                 "passwords and updates. Keep a copy: without it, frames can only be changed by preparing their SD cards again."));
-            t.Controls.Add(new Input(box) { Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = Padding.Empty }); box.Text = current;
-            if (current == "")
+            t.Controls.Add(new Input(box) { Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = Padding.Empty });
+            var note = new Label { AutoSize = true, Tag = "wrap", Margin = new Padding(0, 8, 0, 8) };
+            box.TextChanged += (s, e) =>
             {
-                const string abc = "abcdefghjkmnpqrstuvwxyz23456789";
-                // 256 is not a multiple of 31; skip the uneven rest.
-                var c = Util.Random(200).Where(b => b < 248).Take(16).Select(b => abc[b % 31]).ToArray();
-                box.Text = string.Join("-", Enumerable.Range(0, 4).Select(i => new string(c, i * 4, 4)));
-            }
+                var good = Util.Strong(box.Text);
+                note.Text = good ? "This password cannot be guessed." : "Somebody on your network could work out this password by trying many. One made by the app cannot be guessed.";
+                note.ForeColor = good ? Theme.Good : Theme.Warn;
+            };
+            t.Controls.Add(note);
+            t.Controls.Add(Ui.Button("Make a new one", (s, e) => box.Text = Util.NewPassword()));
+            box.Text = current == "" ? Util.NewPassword() : current;
             Ui.Fill(this, t, Ui.Px(560), Ui.Buttons(this, "Save", () =>
             {
                 if (box.Text.Length < 8) { Ui.Error(this, "Please use at least 8 characters."); return; }
@@ -503,7 +508,7 @@ namespace PhotoFrameManager
             Action<string, string, Action> go = (t, icon, a) => side.Controls.Add(new Pill { Look = Look.Side, Text = t, Picture = icon, Active = a == null, TabStop = a != null, AutoSize = true, Margin = new Padding(0, 0, 0, Ui.Px(8)), Tag = a });
             go("Frames", "frames", null);
             go("SD card", "card", () => { using (var f = new CardForm(store)) f.ShowDialog(this); });
-            go("Password", "key", () => AskPassword());
+            go("Password", "key", ChangePassword);
             go("Updates", "update", () => CheckReleases(true));
             var tips = new ToolTip();
             foreach (Pill p in side.Controls) { var a = (Action)p.Tag; if (a != null) p.Click += (s, e) => a(); }
@@ -581,6 +586,44 @@ namespace PhotoFrameManager
                 store.FleetPassword = f.Password; store.Save(); key = Util.FleetKey(f.Password);
                 return true;
             }
+        }
+
+        /// The same form, but once there are frames that use the present password, they can be given the new one.
+        async void ChangePassword()
+        {
+            if (rolling) { Ui.Error(this, "An update is being installed. Please wait until it is done."); return; }
+            var behind = frames.Values.Where(f => !f.KeyOk).ToList();
+            if (store.OldPassword != "" && behind.Count > 0 && Ui.Ask(this, "The new fleet password has not reached every frame yet: " + string.Join(", ", behind.Select(f => f.Name)) + ".\n\nGive it to them now?"))
+            { await GivePassword(behind, store.OldPassword); return; }
+            string old = store.FleetPassword, now;
+            using (var f = new PasswordForm(old)) { if (f.ShowDialog(this) != DialogResult.OK || f.Password == old) return; now = f.Password; }
+            var mine = frames.Values.Where(f => f.KeyOk).ToList();
+            var give = DialogResult.No;
+            if (mine.Count > 0)
+            {
+                var off = mine.Where(f => f.Note != "").Select(f => f.Name).ToList();
+                var text = "Change the password on " + (mine.Count == 1 ? "\"" + mine[0].Name + "\"" : "all " + mine.Count + " frames") + " too?\n\n" +
+                    "Write the new password down first:\n" + now + "\n\nAfterwards, enter it in the Android app as well. SD cards prepared earlier still carry the old one." +
+                    (off.Count == 0 ? "" : "\n\nNot reachable at the moment: " + string.Join(", ", off) + ". Better switch them on first. Those that miss it can be given the password later, from here.");
+                using (var f = new MessageForm(text, true, "Change on the frames", "Only in this app")) give = f.ShowDialog(this);
+                if (give != DialogResult.OK && give != DialogResult.No) return;
+            }
+            // Saved before the first frame changes: whatever happens, no password gets lost.
+            store.OldPassword = give == DialogResult.OK ? old : ""; store.FleetPassword = now; store.Save(); key = Util.FleetKey(now);
+            if (give == DialogResult.OK) await GivePassword(mine, old); else DoSearch();
+        }
+
+        async Task GivePassword(List<Frame> fs, string old)
+        {
+            byte[] from = Util.FleetKey(old), to = key;
+            state.Text = "Changing the password...";
+            var bad = await Task.WhenAll(fs.Select(f => Task.Run(() => f.Rekey(from, to))));
+            for (int i = 0; i < fs.Count; i++) { fs[i].KeyOk = bad[i] == null; if (bad[i] == null) fs[i].Note = ""; }
+            var left = fs.Where((f, i) => bad[i] != null).ToList();
+            if (left.Count == 0) { store.OldPassword = ""; store.Save(); }
+            state.Text = fs.Count - left.Count + " of " + fs.Count + " frames have the new password."; Redraw(); DoSearch();
+            if (left.Count > 0) Ui.Error(this, "These frames still have the previous password:\n" + string.Join("\n", fs.Select((f, i) => bad[i] == null ? null : f.Name + ": " + bad[i]).Where(x => x != null)) +
+                "\n\nSwitch them on, then choose Password again to give them the new one.");
         }
 
         List<Frame> Selected() { return list.SelectedItems.Cast<ListViewItem>().Select(i => (Frame)i.Tag).ToList(); }

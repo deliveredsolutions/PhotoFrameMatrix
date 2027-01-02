@@ -4,11 +4,12 @@
 Input (see fetch.sh):  kernel, firmware, arm64 packages, and the compiled frame app
 Output:                photoframe-<version>.img.xz   for the SD cards (first install)
                        photoframe-<version>.pfu      for updates over the network
+                       photoframe-<version>-card.zip for an update on a PC
 
 The whole system is one compressed RAM disk next to the kernel. Nothing on the SD card is
 mounted read-write except the photo cache, so pulling the plug cannot damage the system.
 """
-import argparse, glob, gzip, hashlib, io, json, os, re, shutil, stat, struct, subprocess, sys
+import argparse, glob, gzip, hashlib, io, json, os, re, shutil, stat, struct, subprocess, sys, zipfile
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--version", required=True)
@@ -149,6 +150,11 @@ pfu = f"{a.out}/photoframe-{a.version}.pfu"
 with open(pfu, "wb") as f:
     f.write(b"PFUPDATE" + struct.pack(">I", len(hdr)) + hdr + gzip.compress(raw, 9, mtime=0))
 print("update file", os.path.getsize(pfu) // MB, "MB")
+# The same files for copying onto a card by hand, without panel.txt: that belongs to the frame.
+with zipfile.ZipFile(f"{a.out}/photoframe-{a.version}-card.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    for d, _, fs in sorted(os.walk(B)):
+        for n in sorted(fs):
+            if n != "panel.txt": z.write(f"{d}/{n}", os.path.relpath(f"{d}/{n}", B))
 if a.no_img: sys.exit()
 
 boot = a.work + "/p1.img"
